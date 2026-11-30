@@ -211,18 +211,6 @@ func isKeyTerm(term string) bool { return musicalKey.MatchString(term) }
 
 // Keys match complete tokens; an accidental without a mode intentionally matches
 // either mode while the user is typing. Other words retain substring search.
-func matchesSearchTerm(index, term string) bool {
-	if !isKeyTerm(term) {
-		return strings.Contains(index, term)
-	}
-	for _, word := range strings.Fields(index) {
-		if word == term || (!strings.HasSuffix(term, "major") && !strings.HasSuffix(term, "minor") && strings.HasPrefix(word, term)) {
-			return true
-		}
-	}
-	return false
-}
-
 func searchPattern(term string) (string, string) {
 	if isKeyTerm(term) {
 		suffix := " %"
