@@ -41,7 +41,7 @@ type IMSLPSearch struct {
 }
 
 // IMSLPSearchConfig holds the controls that keep live work search polite to
-// IMSLP. Zero fields take the defaults from docs/product/imslp-live-search-plan.md.
+// IMSLP. Zero fields take the package defaults.
 type IMSLPSearchConfig struct {
 	BaseURL string
 	// WikiURL is the prefix for Special:ReverseLookup, used by Send to Noted.

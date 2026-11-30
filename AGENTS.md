@@ -9,9 +9,8 @@ approved pianist upload PDF scores, find them quickly, and read them on a
 Read these before changing scope or behavior:
 
 1. `docs/product/requirements.md`
-2. `docs/product/piece-binder-rebuild-plan.md`
-3. `docs/design/visual-direction.md`
-4. `docs/design/design-tokens.md`
+2. `docs/design/visual-direction.md`
+3. `docs/design/design-tokens.md`
 
 The superseded practice and MusicXML product docs were removed from the tree;
 they remain in git history as historical context only.
