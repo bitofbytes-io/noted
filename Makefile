@@ -7,7 +7,7 @@ API_IMAGE_REPO ?= noted-api
 UI_IMAGE_REPO ?= noted-ui
 PLATFORMS ?= linux/arm64/v8
 
-.PHONY: setup db-up db-down db-reset migrate api-run web-start local test test-api test-web test-integration test-migrations test-ui-container-mime lint lint-api build clean configure-image ensure-image-tag docker-build docker-build-api docker-build-ui docker-push docker-push-api docker-push-ui docker-publish docker-buildx docker-buildx-api docker-buildx-ui
+.PHONY: setup db-up db-down db-reset migrate api-run web-start local test test-api test-web test-integration test-migrations test-ui-container-mime lint lint-api build clean configure-image ensure-image-tag docker-build docker-build-api docker-build-ui docker-buildx docker-buildx-api docker-buildx-ui
 
 configure-image:
 	$(eval SHORT_SHA := $(shell git rev-parse --short=7 HEAD 2>/dev/null))
@@ -64,16 +64,6 @@ docker-build-ui: configure-image
 		.
 
 docker-build: docker-build-api docker-build-ui
-
-docker-push-api: ensure-image-tag
-	docker push $(API_IMAGE)
-
-docker-push-ui: ensure-image-tag
-	docker push $(UI_IMAGE)
-
-docker-push: docker-push-api docker-push-ui
-
-docker-publish: docker-build docker-push
 
 # CI sets API_METADATA_FILE and UI_METADATA_FILE to read each pushed image digest from buildx's metadata.
 docker-buildx-api: ensure-image-tag
