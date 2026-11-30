@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"slices"
 	"testing"
@@ -155,5 +156,99 @@ func TestIntegrationLibrarySearch(t *testing.T) {
 	}
 	if refolded, err := service.RefoldSearchText(ctx); err != nil || refolded != 0 {
 		t.Fatalf("second refold = %d, error = %v", refolded, err)
+	}
+}
+
+// However a catalogue number or key is typed, a search finds the piece however
+// its fields were typed. The shared vectors are also read by the web app's
+// search spec (web/src/app/core/search.spec.ts).
+func TestIntegrationLibrarySearchSpellings(t *testing.T) {
+	databaseURL := os.Getenv("NOTED_TEST_DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("NOTED_TEST_DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	store, err := assets.NewLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := app.NewService(pool, store)
+	authService := auth.NewService(pool, nil, time.Hour)
+	owner, err := authService.EnsureDevelopmentUser(ctx, "search-spellings@example.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if _, err := pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, owner.ID); err != nil {
+			t.Error(err)
+		}
+	}()
+
+	// The owner holds one piece at a time, so a query finds or misses just it.
+	finds := func(fields []string, query string) bool {
+		t.Helper()
+		var input app.PieceInput
+		for i, target := range []*string{&input.Title, &input.Composer, &input.Aliases, &input.Notes, &input.Opus, &input.MusicKey} {
+			if i < len(fields) {
+				*target = fields[i]
+			}
+		}
+		piece, err := service.CreatePiece(ctx, owner.ID, input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			if err := service.DeletePiece(ctx, owner.ID, piece.ID); err != nil {
+				t.Error(err)
+			}
+		}()
+		pieces, err := service.ListPieces(ctx, owner.ID, app.ListOptions{Query: query, Sort: app.SortTitle})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(pieces) == 1 && pieces[0].ID == piece.ID
+	}
+
+	for _, group := range [][]string{
+		{"Prelude Op. 28 No. 4", "op 28 no 4", "op28/4", "Op.28 Nr.4", "opus 28 4", "op28 no4"},
+		{"Prelude Op.28/4", "op 28 no 4", "op28/4", "Op.28 Nr.4", "opus 28 4", "op28 no4"},
+		// A year after an opus still matches a digit at a time.
+		{"Études, Op. 10 (1833)", "op 10 1", "op 10 18", "op 10 183", "op 10 1833"},
+		{"WTC I Prelude BWV 846", "bwv846", "BWV 846", "bwv 846"},
+		{"Sonata K. 545", "k545", "KV 545", "kv545", "K.545"},
+		{"Sonata Hob. XVI:52", "hob xvi 52", "hobxvi52", "Hob.XVI/52"},
+		{"Impromptu D. 899", "d899", "D 899"},
+		{"Nocturne in C# minor", "c# minor", "C♯ minor", "c-sharp minor", "cis-moll", "Cis-Moll"},
+		{"Nocturne in cis-Moll", "c# minor", "c sharp minor", "cis moll"},
+		{"Polonaise in A♭ major", "ab major", "as-dur", "a flat major"},
+	} {
+		for _, query := range group[1:] {
+			if !finds([]string{group[0]}, query) {
+				t.Errorf("%q: query %q finds nothing", group[0], query)
+			}
+		}
+	}
+
+	data, err := os.ReadFile("../../testdata/search-match-vectors.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vectors []struct {
+		Fields  []string
+		Query   string
+		Matches bool
+	}
+	if err = json.Unmarshal(data, &vectors); err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range vectors {
+		if got := finds(v.Fields, v.Query); got != v.Matches {
+			t.Errorf("fields %q query %q: got %v, want %v", v.Fields, v.Query, got, v.Matches)
+		}
 	}
 }
