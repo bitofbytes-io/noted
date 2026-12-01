@@ -3,6 +3,7 @@ package app_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"slices"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/bitofbytes-io/noted/internal/app"
 	"github.com/bitofbytes-io/noted/internal/assets"
 	"github.com/bitofbytes-io/noted/internal/auth"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -179,7 +181,7 @@ func TestIntegrationLibrarySearchSpellings(t *testing.T) {
 	}
 	service := app.NewService(pool, store)
 	authService := auth.NewService(pool, nil, time.Hour)
-	owner, err := authService.EnsureDevelopmentUser(ctx, "search-spellings@example.test")
+	owner, err := authService.EnsureDevelopmentUser(ctx, fmt.Sprintf("search-spellings-%s@example.test", uuid.NewString()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,8 +191,9 @@ func TestIntegrationLibrarySearchSpellings(t *testing.T) {
 		}
 	}()
 
-	// The owner holds one piece at a time, so a query finds or misses just it.
-	finds := func(fields []string, query string) bool {
+	// The owner holds one piece at a time, so a query finds just it or nothing.
+	// search reports how many pieces came back and whether one was the piece.
+	search := func(fields []string, query string) (found bool, total int) {
 		t.Helper()
 		var input app.PieceInput
 		for i, target := range []*string{&input.Title, &input.Composer, &input.Aliases, &input.Notes, &input.Opus, &input.MusicKey} {
@@ -211,7 +214,15 @@ func TestIntegrationLibrarySearchSpellings(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return len(pieces) == 1 && pieces[0].ID == piece.ID
+		for _, p := range pieces {
+			found = found || p.ID == piece.ID
+		}
+		return found, len(pieces)
+	}
+	finds := func(fields []string, query string) bool {
+		t.Helper()
+		found, total := search(fields, query)
+		return found && total == 1
 	}
 
 	for _, group := range [][]string{
@@ -247,8 +258,12 @@ func TestIntegrationLibrarySearchSpellings(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, v := range vectors {
-		if got := finds(v.Fields, v.Query); got != v.Matches {
-			t.Errorf("fields %q query %q: got %v, want %v", v.Fields, v.Query, got, v.Matches)
+		found, total := search(v.Fields, v.Query)
+		if v.Matches && (!found || total != 1) {
+			t.Errorf("fields %q query %q: found %v among %d pieces, want exactly the piece", v.Fields, v.Query, found, total)
+		}
+		if !v.Matches && total != 0 {
+			t.Errorf("fields %q query %q: got %d pieces, want none", v.Fields, v.Query, total)
 		}
 	}
 }
