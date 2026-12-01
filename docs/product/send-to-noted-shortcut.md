@@ -3,8 +3,6 @@
 Status: Recipe for the Shortcut and its template. The API it calls is
 implemented. The Shortcut is assembled by hand on the iPad; Noted serves a
 signed template of it, with a placeholder token, at `/send-to-noted.shortcut`.
-Plans: [`send-to-noted-shortcut-plan.md`](send-to-noted-shortcut-plan.md),
-amended by [`send-to-noted-simplifications-plan.md`](send-to-noted-simplifications-plan.md)
 
 **Send to Noted** puts a PDF from Safari's PDF viewer or the Files app into
 Noted from the Share sheet. Each PDF starts a new draft, with the title and
