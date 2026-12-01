@@ -233,11 +233,12 @@ download the edition on IMSLP before uploading; no automatic edition list or
 backend download proxy is included. Work search queries IMSLP directly through
 the API as the user types; there is no local catalogue. Choosing a work stores
 its link, prefills title and composer and opens it on IMSLP, and the downloaded
-PDF can be added with the file picker or dropped onto the IMSLP panel. On an iPad, the Send to Noted iOS Shortcut shares a
-PDF from Safari's PDF viewer or Files straight into Noted. Send to Noted creates
-a new draft from a shared PDF, prefilled from the work when IMSLP names one; it
-never fills an existing draft. Noted serves the signed Shortcut template at
-`/send-to-noted.shortcut`. See `send-to-noted-shortcut.md`.
+PDF can be added with the file picker or dropped onto the IMSLP panel. On an
+iPad, the Send to Noted iOS Shortcut shares a PDF from Safari's PDF viewer or
+Files straight into Noted. Send to Noted creates a new draft from a shared PDF,
+prefilled from the work when IMSLP names one; it never fills an existing draft.
+Noted serves the signed Shortcut template at `/send-to-noted.shortcut`. See
+`send-to-noted-shortcut.md`.
 
 Safety of the Send to Noted token:
 
