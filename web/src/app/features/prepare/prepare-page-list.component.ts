@@ -1,4 +1,4 @@
-import { Component, ElementRef, ViewChild, inject } from '@angular/core';
+import { Component, ElementRef, ViewChild, inject, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideChevronDown, LucideChevronUp } from '@lucide/angular';
 import { hasPageAdjustments } from './prepare-processing';
@@ -10,6 +10,7 @@ import { PrepareStore } from './prepare.store';
   imports: [FormsModule, LucideChevronDown, LucideChevronUp],
   templateUrl: './prepare-page-list.component.html',
   styleUrl: './prepare-page-list.component.scss',
+  changeDetection: ChangeDetectionStrategy.Eager,
   host: { class: 'page-rail', 'aria-label': 'Score pages' },
 })
 export class PreparePageListComponent {

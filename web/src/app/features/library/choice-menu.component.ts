@@ -9,6 +9,7 @@ import {
   output,
   signal,
   viewChild,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { LucideCheck, LucideChevronDown } from '@lucide/angular';
 
@@ -30,6 +31,7 @@ let menus = 0;
   imports: [LucideCheck, LucideChevronDown],
   templateUrl: './choice-menu.component.html',
   styleUrl: './choice-menu.component.scss',
+  changeDetection: ChangeDetectionStrategy.Eager,
   host: {
     '(document:click)': 'closeOutside($event)',
   },

@@ -1,4 +1,12 @@
-import { Component, ElementRef, HostListener, inject, output, viewChild } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  HostListener,
+  inject,
+  output,
+  viewChild,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideSearch } from '@lucide/angular';
 import { LIBRARY_FILTERS, LibraryFilter, PieceSummary } from '../../core/models';
@@ -11,6 +19,7 @@ import { LibraryStore } from './library.store';
   selector: 'app-library-toolbar',
   imports: [FormsModule, LucideSearch, ChoiceMenuComponent],
   templateUrl: './library-toolbar.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './library-toolbar.component.scss',
 })
 export class LibraryToolbarComponent {

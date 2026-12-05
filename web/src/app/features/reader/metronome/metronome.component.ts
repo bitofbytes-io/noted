@@ -9,6 +9,7 @@ import {
   input,
   output,
   signal,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { LucideMinus, LucidePause, LucidePlay, LucidePlus } from '@lucide/angular';
 import { MetronomeEngine } from './metronome-engine';
@@ -30,6 +31,7 @@ import {
   selector: 'app-metronome',
   imports: [LucideMinus, LucidePause, LucidePlay, LucidePlus],
   templateUrl: './metronome.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './metronome.component.scss',
 })
 export class MetronomeComponent implements OnInit, OnDestroy {

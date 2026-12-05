@@ -1,4 +1,4 @@
-import { Component, ElementRef, ViewChild, inject } from '@angular/core';
+import { Component, ElementRef, ViewChild, inject, ChangeDetectionStrategy } from '@angular/core';
 import { LucideMinus, LucidePlus } from '@lucide/angular';
 import { PrepareEdgesComponent } from './prepare-edges.component';
 import { PrepareStore } from './prepare.store';
@@ -9,6 +9,7 @@ import { PrepareStore } from './prepare.store';
   imports: [LucideMinus, LucidePlus, PrepareEdgesComponent],
   templateUrl: './prepare-preview.component.html',
   styleUrl: './prepare-preview.component.scss',
+  changeDetection: ChangeDetectionStrategy.Eager,
   host: { class: 'preview-column', '[class.editing-edges]': 'store.editingEdges' },
 })
 export class PreparePreviewComponent {

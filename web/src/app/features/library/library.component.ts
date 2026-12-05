@@ -6,6 +6,7 @@ import {
   inject,
   signal,
   viewChild,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -59,6 +60,7 @@ type PieceForm = PieceInput & { status: PieceStatus; aliases: string };
   providers: [LibraryStore],
   templateUrl: './library.component.html',
   styleUrl: './library.component.scss',
+  changeDetection: ChangeDetectionStrategy.Eager,
   // The toolbar and rows look up this host for the search, the rows and open
   // dialogs. The class is the handle: the test renderer does not use the selector.
   host: { class: 'library-page' },

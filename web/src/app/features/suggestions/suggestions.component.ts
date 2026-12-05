@@ -1,4 +1,13 @@
-import { Component, Input, OnChanges, OnDestroy, inject, output, signal } from '@angular/core';
+import {
+  Component,
+  Input,
+  OnChanges,
+  OnDestroy,
+  inject,
+  output,
+  signal,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Subject, catchError, map, of, switchMap, timer } from 'rxjs';
 import { ApiService } from '../../core/api.service';
@@ -34,6 +43,7 @@ import { isKeyTerm, searchTerms } from '../../core/search';
       <p class="suggestion-message" role="status">{{ message() }}</p>
     }
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     .suggestions {
       margin-top: 32px;

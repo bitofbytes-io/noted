@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { PrepareStore } from './prepare.store';
 
@@ -8,6 +8,7 @@ import { PrepareStore } from './prepare.store';
   imports: [FormsModule],
   templateUrl: './prepare-details.component.html',
   styleUrl: './prepare-details.component.scss',
+  changeDetection: ChangeDetectionStrategy.Eager,
   host: { class: 'details' },
 })
 export class PrepareDetailsComponent {

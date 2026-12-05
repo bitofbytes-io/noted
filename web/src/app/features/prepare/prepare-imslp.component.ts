@@ -6,6 +6,7 @@ import {
   afterNextRender,
   inject,
   output,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideExternalLink } from '@lucide/angular';
@@ -28,6 +29,7 @@ import {
   imports: [FormsModule, LucideExternalLink],
   templateUrl: './prepare-imslp.component.html',
   styleUrl: './prepare-imslp.component.scss',
+  changeDetection: ChangeDetectionStrategy.Eager,
   host: {
     '[class.drop-hot]': 'imslp.dropHot()',
     '(dragover)': 'dragOver($event)',
