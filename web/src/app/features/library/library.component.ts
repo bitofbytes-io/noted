@@ -60,9 +60,9 @@ type PieceForm = PieceInput & { status: PieceStatus; aliases: string };
   providers: [LibraryStore],
   templateUrl: './library.component.html',
   styleUrl: './library.component.scss',
+  changeDetection: ChangeDetectionStrategy.Eager,
   // The toolbar and rows look up this host for the search, the rows and open
   // dialogs. The class is the handle: the test renderer does not use the selector.
-  changeDetection: ChangeDetectionStrategy.Eager,
   host: { class: 'library-page' },
 })
 export class LibraryComponent {
