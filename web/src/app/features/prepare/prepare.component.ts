@@ -1,4 +1,12 @@
-import { Component, ElementRef, HostListener, ViewChild, forwardRef, inject } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  HostListener,
+  ViewChild,
+  forwardRef,
+  inject,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LeaveGuarded } from '../../core/leave.guard';
 import { PrepareAdjustmentsComponent } from './prepare-adjustments.component';
@@ -29,6 +37,7 @@ import { PrepareStore } from './prepare.store';
   ],
   templateUrl: './prepare.component.html',
   styleUrl: './prepare.component.scss',
+  changeDetection: ChangeDetectionStrategy.Eager,
   providers: [
     PrepareStore,
     { provide: ImslpPanelHost, useExisting: forwardRef(() => PrepareStore) },

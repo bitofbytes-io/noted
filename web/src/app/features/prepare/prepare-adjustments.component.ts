@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { marginLabels } from './prepare-page-edits';
 import { PrepareStore } from './prepare.store';
@@ -9,6 +9,7 @@ import { PrepareStore } from './prepare.store';
   imports: [FormsModule],
   templateUrl: './prepare-adjustments.component.html',
   styleUrl: './prepare-adjustments.component.scss',
+  changeDetection: ChangeDetectionStrategy.Eager,
   host: { class: 'adjustments', 'aria-label': 'Page adjustments' },
 })
 export class PrepareAdjustmentsComponent {

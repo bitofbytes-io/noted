@@ -1,4 +1,12 @@
-import { Component, ElementRef, ViewChild, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  ViewChild,
+  computed,
+  inject,
+  signal,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -10,6 +18,7 @@ import { ComposerFieldComponent } from './composer-field.component';
   selector: 'app-composers',
   imports: [RouterLink, ComposerFieldComponent],
   templateUrl: './composers.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './composers.component.scss',
 })
 export class ComposersComponent {

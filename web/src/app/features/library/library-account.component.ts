@@ -8,6 +8,7 @@ import {
   output,
   signal,
   viewChild,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { LucideX } from '@lucide/angular';
 import { firstValueFrom } from 'rxjs';
@@ -23,6 +24,7 @@ type ShortcutState = 'loading' | 'none' | 'created' | 'active';
   selector: 'app-library-account',
   imports: [LucideX],
   templateUrl: './library-account.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './library-account.component.scss',
 })
 export class LibraryAccountComponent implements OnDestroy {

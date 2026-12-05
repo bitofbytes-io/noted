@@ -1,4 +1,11 @@
-import { Component, ElementRef, inject, input, output } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  inject,
+  input,
+  output,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import {
   LucideChevronDown,
   LucideFileText,
@@ -24,6 +31,7 @@ import { MatchPartsPipe } from './match-parts.pipe';
     LucidePencil,
   ],
   templateUrl: './library-list-item.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './library-list-item.component.scss',
 })
 export class LibraryListItemComponent {

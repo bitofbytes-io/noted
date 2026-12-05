@@ -10,6 +10,7 @@ import {
   computed,
   inject,
   signal,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { DecimalPipe, Location } from '@angular/common';
 import { ActivatedRoute, PRIMARY_OUTLET, Router } from '@angular/router';
@@ -63,6 +64,7 @@ import { ScreenWakeLock } from './screen-wake-lock';
     LucideSlidersHorizontal,
   ],
   templateUrl: './reader.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './reader.component.scss',
 })
 export class ReaderComponent implements AfterViewInit, OnDestroy {

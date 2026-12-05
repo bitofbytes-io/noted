@@ -1,4 +1,4 @@
-import { Component, ElementRef, ViewChild, inject } from '@angular/core';
+import { Component, ElementRef, ViewChild, inject, ChangeDetectionStrategy } from '@angular/core';
 import { PrepareFileKind, PrepareStore } from './prepare.store';
 
 /**
@@ -8,6 +8,7 @@ import { PrepareFileKind, PrepareStore } from './prepare.store';
 @Component({
   selector: 'app-prepare-file-inputs',
   templateUrl: './prepare-file-inputs.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: ':host { display: none; }',
 })
 export class PrepareFileInputsComponent {

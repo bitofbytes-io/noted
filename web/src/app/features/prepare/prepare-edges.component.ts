@@ -1,4 +1,4 @@
-import { Component, OnDestroy, input, model } from '@angular/core';
+import { Component, OnDestroy, input, model, ChangeDetectionStrategy } from '@angular/core';
 
 export type EdgeMode = 'crop' | 'corners';
 
@@ -61,6 +61,7 @@ export function moveEdgeCorner(
 @Component({
   selector: 'app-prepare-edges',
   templateUrl: './prepare-edges.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './prepare-edges.component.scss',
 })
 export class PrepareEdgesComponent implements OnDestroy {
