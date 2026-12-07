@@ -17,6 +17,58 @@ import { loadSpreadPreference } from './reader.utils';
 
 afterEach(destroyConstructedReaders);
 
+/** True when a computed style is at its CSS initial, however jsdom serializes it. */
+function resetCss(initial: string) {
+  return {
+    asymmetricMatch: (actual: unknown) => actual === '' || actual === initial,
+    toString: () => `reset ('' or '${initial}')`,
+  };
+}
+
+/** A page shown whole: half-turn clip and shared grid placement are cleared. */
+function wholePage(page: string) {
+  return { page, clipPath: resetCss('none'), gridArea: resetCss('auto') };
+}
+
+function cssLength(value: string): string {
+  return value === '0' ? '0px' : value;
+}
+
+/** Expand a CSS inset() to [top, right, bottom, left], independent of shorthand. */
+function insetBox(clipPath: string): string[] | null {
+  const match = /^inset\((.+)\)$/.exec(clipPath.trim());
+  if (!match) return null;
+  const parts = match[1].trim().split(/\s+/).map(cssLength);
+  switch (parts.length) {
+    case 1:
+      return [parts[0], parts[0], parts[0], parts[0]];
+    case 2:
+      return [parts[0], parts[1], parts[0], parts[1]];
+    case 3:
+      return [parts[0], parts[1], parts[2], parts[1]];
+    case 4:
+      return parts;
+    default:
+      return null;
+  }
+}
+
+function sameGridCell(gridArea: string): boolean {
+  return gridArea.replace(/\s+/g, '') === '1/1';
+}
+
+/** Earlier page bottom half and later page top half, stacked in one grid cell. */
+function expectHalfTurnStack(
+  shown: ReturnType<typeof shownCanvases>,
+  earlier: string,
+  later: string,
+): void {
+  expect(shown.map((canvas) => canvas.page)).toEqual([earlier, later]);
+  expect(insetBox(shown[0]?.clipPath ?? '')).toEqual(['50%', '0px', '0px', '0px']);
+  expect(insetBox(shown[1]?.clipPath ?? '')).toEqual(['0px', '0px', '50%', '0px']);
+  expect(shown.map((canvas) => sameGridCell(canvas.gridArea))).toEqual([true, true]);
+}
+
 describe('ReaderComponent half-page turns', () => {
   afterEach(() => localStorage.clear());
 
@@ -85,21 +137,18 @@ describe('ReaderComponent half-page turns', () => {
     const root = fixture.nativeElement as HTMLElement;
 
     // Between turns the page shows whole.
-    expect(shownCanvases(root)).toEqual([{ page: '1', clipPath: '', gridArea: '' }]);
+    expect(shownCanvases(root)).toEqual([wholePage('1')]);
 
     component.turnPage(1);
     fixture.detectChanges();
     expect(root.querySelector('.page-stage')?.classList.contains('half-turn')).toBe(true);
-    expect(shownCanvases(root)).toEqual([
-      // The earlier page keeps its bottom half; the later page's top half takes the rest.
-      { page: '1', clipPath: 'inset(50% 0 0 0)', gridArea: '1/1' },
-      { page: '2', clipPath: 'inset(0 0 50% 0)', gridArea: '1/1' },
-    ]);
+    // The earlier page keeps its bottom half; the later page's top half takes the rest.
+    expectHalfTurnStack(shownCanvases(root), '1', '2');
 
     component.turnPage(1);
     fixture.detectChanges();
     expect(root.querySelector('.page-stage')?.classList.contains('half-turn')).toBe(false);
-    expect(shownCanvases(root)).toEqual([{ page: '2', clipPath: '', gridArea: '' }]);
+    expect(shownCanvases(root)).toEqual([wholePage('2')]);
   });
 
   it('retraces the same half steps backward', () => {
@@ -170,9 +219,7 @@ describe('ReaderComponent half-page turns', () => {
     fixture.detectChanges();
     expect(state(reopened)).toEqual([2, false]);
     expect(visible(reopened)).toEqual([2]);
-    expect(shownCanvases(fixture.nativeElement)).toEqual([
-      { page: '2', clipPath: '', gridArea: '' },
-    ]);
+    expect(shownCanvases(fixture.nativeElement)).toEqual([wholePage('2')]);
   });
 
   it('leaves the half step when the layout changes', () => {
