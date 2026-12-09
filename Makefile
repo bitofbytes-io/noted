@@ -7,8 +7,9 @@ API_IMAGE_REPO ?= noted-api
 UI_IMAGE_REPO ?= noted-ui
 PLATFORMS ?= linux/arm64/v8
 
-# The binaries do not read .env; targets that run them load it here. A missing .env is a no-op.
-LOAD_ENV := if [ -f .env ]; then set -a; . ./.env; set +a; fi
+# The binaries do not read .env; targets that run them load it here. The script parses
+# KEY=VALUE lines without executing them as shell code. A missing .env is a no-op.
+LOAD_ENV := . ./scripts/load-env.sh
 
 .PHONY: setup db-up db-down db-reset migrate api-run web-start local test test-api test-web test-integration test-migrations test-ui-container-mime lint lint-api build clean configure-image ensure-image-tag docker-build docker-build-api docker-build-ui docker-buildx docker-buildx-api docker-buildx-ui
 
@@ -101,8 +102,9 @@ web-start:
 	cd web && npm start
 
 local: db-up migrate
-	@set -eu; \
+	@set -e; \
 		$(LOAD_ENV); \
+		set -u; \
 		go run ./cmd/api & api_pid=$$!; \
 		trap 'kill "$$api_pid" 2>/dev/null || true' EXIT INT TERM; \
 		cd web && npm start

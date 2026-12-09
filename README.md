@@ -41,17 +41,33 @@ Configuration defaults are in `.env.example`. Uploaded PDFs use opaque storage
 keys beneath `.local/noted-assets`; both `.env` and `.local/` are ignored.
 
 The Go binaries do not read `.env`. `make migrate`, `make api-run` and
-`make local` load it from the Makefile (a missing `.env` is skipped), so running
-`go run ./cmd/api` or `go run ./cmd/migrate` directly uses only the variables
-already exported in your shell. With the make targets, values in `.env` override
-variables already exported in your shell.
+`make local` load it from the Makefile through `scripts/load-env.sh` (a missing
+`.env` is skipped), so running `go run ./cmd/api` or `go run ./cmd/migrate`
+directly uses only the variables already exported in your shell. The loader
+reads plain `KEY=VALUE` lines literally, without running them as shell code:
+unquoted values such as a `DATABASE_URL` containing `&` are kept intact, and
+`$VAR` references are not expanded. With the make targets, values in `.env`
+override variables already exported in your shell.
 
 Local services listen on loopback only: PostgreSQL is published on
 `127.0.0.1:5434`, and outside production the API listens on `127.0.0.1:8080`.
 To reach the API directly from a phone or another device, set
 `LISTEN_HOST=0.0.0.0` (and point `ALLOWED_ORIGIN`/`FRONTEND_URL` at the address
 the device uses) for that session only: development authentication treats every
-request as the seeded learner. Production images listen on all interfaces inside
+request as the seeded learner. Because the make targets give `.env` precedence
+over exported variables, and `make setup` writes `ALLOWED_ORIGIN` and
+`FRONTEND_URL` into `.env`, exporting them is not enough. Either edit those
+`.env` values for the session and restore them afterwards, or skip make and
+run the binaries with an explicit environment:
+
+```sh
+LISTEN_HOST=0.0.0.0 ALLOWED_ORIGIN=http://<lan-address>:4200 \
+  FRONTEND_URL=http://<lan-address>:4200 go run ./cmd/api
+```
+
+That direct command uses only the exported variables, so also export
+`DATABASE_URL` (or `DATABASE_URL_FILE`) if your database is not the default
+local one. Production images listen on all interfaces inside
 the container (`LISTEN_HOST=0.0.0.0`).
 
 Local development defaults to `AUTH_MODE=development` and resolves
