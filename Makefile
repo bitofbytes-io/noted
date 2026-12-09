@@ -8,7 +8,8 @@ UI_IMAGE_REPO ?= noted-ui
 PLATFORMS ?= linux/arm64/v8
 
 # The binaries do not read .env; targets that run them load it here. The script parses
-# KEY=VALUE lines without executing them as shell code. A missing .env is a no-op.
+# KEY=VALUE lines without executing them as shell code. A missing .env is a no-op; an
+# unreadable one fails the recipe, so Go never starts with a half-loaded environment.
 LOAD_ENV := . ./scripts/load-env.sh
 
 .PHONY: setup db-up db-down db-reset migrate api-run web-start local test test-api test-env-loader test-web test-integration test-migrations test-ui-container-mime lint lint-api build clean configure-image ensure-image-tag docker-build docker-build-api docker-build-ui docker-buildx docker-buildx-api docker-buildx-ui
@@ -44,11 +45,11 @@ db-reset:
 	$(MAKE) db-up migrate
 
 migrate:
-	@$(LOAD_ENV); \
+	@$(LOAD_ENV) && \
 		go run ./cmd/migrate
 
 api-run:
-	@$(LOAD_ENV); \
+	@$(LOAD_ENV) && \
 		go run ./cmd/api
 
 docker-build-api: configure-image

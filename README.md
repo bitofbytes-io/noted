@@ -42,7 +42,7 @@ keys beneath `.local/noted-assets`; both `.env` and `.local/` are ignored.
 
 The Go binaries do not read `.env`. `make migrate`, `make api-run` and
 `make local` load it from the Makefile through `scripts/load-env.sh` (a missing
-`.env` is skipped), so running `go run ./cmd/api` or `go run ./cmd/migrate`
+`.env` is skipped; one that exists but cannot be read stops the target), so running `go run ./cmd/api` or `go run ./cmd/migrate`
 directly uses only the variables already exported in your shell. The loader
 reads plain `KEY=VALUE` lines literally, without running them as shell code:
 unquoted values such as a `DATABASE_URL` containing `&` are kept intact, and
@@ -56,11 +56,12 @@ To reach the API directly from a phone or another device, set
 `LISTEN_HOST=0.0.0.0` (and point `ALLOWED_ORIGIN`/`FRONTEND_URL` at the address
 the device uses) for that session only: development authentication treats every
 request as the seeded learner. Exported variables beat `.env`, so a session-only
-override works with the make targets:
+override works with the make targets. Replace `192.168.1.20` with your
+machine's LAN address:
 
 ```sh
-LISTEN_HOST=0.0.0.0 ALLOWED_ORIGIN=http://<lan-address>:4200 \
-  FRONTEND_URL=http://<lan-address>:4200 make api-run
+LISTEN_HOST=0.0.0.0 ALLOWED_ORIGIN=http://192.168.1.20:4200 \
+  FRONTEND_URL=http://192.168.1.20:4200 make api-run
 ```
 
 Production images listen on all interfaces inside
