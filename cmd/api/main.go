@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"log"
 	"log/slog"
 	"net"
@@ -19,13 +18,9 @@ import (
 	"github.com/bitofbytes-io/noted/internal/httpapi"
 	"github.com/bitofbytes-io/noted/internal/metrics"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/joho/godotenv"
 )
 
 func main() {
-	if err := godotenv.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
-		log.Print("optional .env file could not be loaded")
-	}
 	cfg, err := config.Load()
 	if err != nil {
 		log.Fatal(err)

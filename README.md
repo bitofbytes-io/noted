@@ -40,6 +40,12 @@ make web-start
 Configuration defaults are in `.env.example`. Uploaded PDFs use opaque storage
 keys beneath `.local/noted-assets`; both `.env` and `.local/` are ignored.
 
+The Go binaries do not read `.env`. `make migrate`, `make api-run` and
+`make local` load it from the Makefile (a missing `.env` is skipped), so running
+`go run ./cmd/api` or `go run ./cmd/migrate` directly uses only the variables
+already exported in your shell. With the make targets, values in `.env` override
+variables already exported in your shell.
+
 Local services listen on loopback only: PostgreSQL is published on
 `127.0.0.1:5434`, and outside production the API listens on `127.0.0.1:8080`.
 To reach the API directly from a phone or another device, set

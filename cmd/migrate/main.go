@@ -17,13 +17,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/joho/godotenv"
 )
 
 func main() {
-	if err := godotenv.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
-		log.Print("optional .env file could not be loaded")
-	}
 	databaseURL, err := config.LoadDatabaseURL()
 	if err != nil {
 		log.Fatal(err)
