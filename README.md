@@ -44,11 +44,13 @@ The Go binaries do not read `.env`. `make migrate`, `make api-run` and
 `make local` load it from the Makefile through `scripts/load-env.sh` (a missing
 `.env` is skipped; one that exists but cannot be read stops the target), so running `go run ./cmd/api` or `go run ./cmd/migrate`
 directly uses only the variables already exported in your shell. The loader
-reads plain `KEY=VALUE` lines literally, without running them as shell code:
-unquoted values such as a `DATABASE_URL` containing `&` are kept intact, and
-`$VAR` references are not expanded. Variables already exported in your shell
-take precedence over `.env`, so `DATABASE_URL=... make migrate` targets the
-database you named.
+parses `KEY=VALUE` and `KEY: value` lines the way the previous godotenv loader
+did, without running them as shell code: unquoted values such as a
+`DATABASE_URL` containing `&` are kept intact, and `$VAR`/`${VAR}` in unquoted
+or double-quoted values expands to an earlier `.env` entry (an unknown name
+becomes empty, `\$` keeps a literal `$`, and `$(...)` or backticks are never
+run). Variables already exported in your shell take precedence over `.env`, so
+`DATABASE_URL=... make migrate` targets the database you named.
 
 Local services listen on loopback only: PostgreSQL is published on
 `127.0.0.1:5434`, and outside production the API listens on `127.0.0.1:8080`.
