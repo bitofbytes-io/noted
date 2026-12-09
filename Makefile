@@ -11,7 +11,7 @@ PLATFORMS ?= linux/arm64/v8
 # KEY=VALUE lines without executing them as shell code. A missing .env is a no-op.
 LOAD_ENV := . ./scripts/load-env.sh
 
-.PHONY: setup db-up db-down db-reset migrate api-run web-start local test test-api test-web test-integration test-migrations test-ui-container-mime lint lint-api build clean configure-image ensure-image-tag docker-build docker-build-api docker-build-ui docker-buildx docker-buildx-api docker-buildx-ui
+.PHONY: setup db-up db-down db-reset migrate api-run web-start local test test-api test-env-loader test-web test-integration test-migrations test-ui-container-mime lint lint-api build clean configure-image ensure-image-tag docker-build docker-build-api docker-build-ui docker-buildx docker-buildx-api docker-buildx-ui
 
 configure-image:
 	$(eval SHORT_SHA := $(shell git rev-parse --short=7 HEAD 2>/dev/null))
@@ -111,8 +111,11 @@ local: db-up migrate
 
 test: test-api test-web
 
-test-api:
+test-api: test-env-loader
 	go test -race ./...
+
+test-env-loader:
+	./scripts/test-load-env.sh
 
 test-web:
 	cd web && npm test -- --watch=false
