@@ -117,13 +117,15 @@ func TestIMSLPSearchRefundsOutboundTokenWhenSlotWaitTimesOut(t *testing.T) {
 		close(done)
 	}()
 	<-started
-	// The only slot is busy: this caller takes the second token, then times out.
+	// The only slot is busy: this caller times out waiting for it, before it
+	// reserves a token, so the second token stays unused.
 	if result := mustSearch(t, s, "waiting"); result.Status != IMSLPStatusUnavailable {
 		t.Fatalf("slot wait: %+v", result)
 	}
 	close(release)
 	<-done
-	// The fake clock has not moved, so only a refunded token lets this through.
+	// The fake clock has not moved, so this only passes if the timed-out caller
+	// left its token unused.
 	if result := mustSearch(t, s, "next"); result.Status != IMSLPStatusReady {
 		t.Fatalf("token lost by the timed-out caller: %+v", result)
 	}
@@ -153,7 +155,8 @@ func TestIMSLPSearchOverlappingSlotTimeoutsKeepOutboundBudget(t *testing.T) {
 	}()
 	<-started
 	// The slow request holds the only slot and the only token. Two callers
-	// whose slot waits overlap both time out without reaching IMSLP.
+	// time out waiting for the slot, before reserving a token, without
+	// reaching IMSLP.
 	var waiters sync.WaitGroup
 	for _, query := range []string{"first waiter", "second waiter"} {
 		waiters.Add(1)

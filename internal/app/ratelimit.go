@@ -49,9 +49,11 @@ func newUserLimiter(limit float64, burst int, idle time.Duration, now func() tim
 }
 
 func (l *userLimiter) allow(userID string) bool {
-	now := l.now()
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	// Sampled under the lock so timestamps reach AllowN in order; an older one
+	// would move a limiter's refill time backward and count an interval twice.
+	now := l.now()
 	if !now.Before(l.nextSweep) {
 		for id, user := range l.users {
 			if now.Sub(user.seen) >= l.idle {
