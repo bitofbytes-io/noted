@@ -47,6 +47,6 @@
     "vitest": "^4.1.11"
   },
   "overrides": {
-    "piscina": "5.3.2"
+    "piscina": "5.4.0"
   }
 }
