@@ -133,7 +133,10 @@ type imslpSearcher struct {
 
 	users *userLimiter
 
-	outbound *rate.Limiter
+	// outboundMu keeps a reservation and its rejection from interleaving with
+	// another caller's.
+	outboundMu sync.Mutex
+	outbound   *rate.Limiter
 
 	mu        sync.Mutex
 	cache     *list.List

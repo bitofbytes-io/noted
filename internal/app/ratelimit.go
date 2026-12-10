@@ -7,20 +7,22 @@ import (
 	"golang.org/x/time/rate"
 )
 
-// reserveWithin takes a token now or in the future and returns the reservation
-// and how long to wait for it. When that wait would exceed maxWait nothing is
-// taken. A new limiter starts full.
-func reserveWithin(lim *rate.Limiter, now time.Time, maxWait time.Duration) (*rate.Reservation, time.Duration, bool) {
+// reserveWithin takes a token now or in the future and returns how long to wait
+// for it. When that wait would exceed maxWait nothing is taken. A new limiter
+// starts full. Callers sharing a limiter must serialize calls: cancelling
+// restores nothing once a later reservation exists. The reservation is not
+// returned because a granted one is never refunded.
+func reserveWithin(lim *rate.Limiter, now time.Time, maxWait time.Duration) (time.Duration, bool) {
 	res := lim.ReserveN(now, 1)
 	if !res.OK() {
-		return nil, 0, false
+		return 0, false
 	}
 	wait := res.DelayFrom(now)
 	if wait > maxWait {
 		res.CancelAt(now)
-		return nil, 0, false
+		return 0, false
 	}
-	return res, wait, true
+	return wait, true
 }
 
 // userLimiter is a token bucket per user. A user's bucket is dropped once it
