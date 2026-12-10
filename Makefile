@@ -122,8 +122,6 @@ lint: lint-api
 	cd web && npm run lint
 
 lint-api:
-	test -z "$$(gofmt -l cmd internal migrations)"
-	go vet ./...
 	GOTOOLCHAIN="$$(go env GOVERSION)" go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run ./...
 
 build:
