@@ -53,6 +53,9 @@ type IMSLPSearchConfig struct {
 	// newTimer times the wait for an outbound slot. Tests replace it to control
 	// when that wait expires.
 	newTimer func(time.Duration) (<-chan time.Time, func() bool)
+	// since measures real time spent queueing for an outbound slot and lock.
+	// Tests replace it so a scheduler stall cannot spend the wait budget.
+	since func(time.Time) time.Duration
 
 	UserRate  float64
 	UserBurst int
@@ -96,6 +99,9 @@ func (cfg IMSLPSearchConfig) withDefaults() IMSLPSearchConfig {
 			timer := time.NewTimer(d)
 			return timer.C, timer.Stop
 		}
+	}
+	if cfg.since == nil {
+		cfg.since = time.Since
 	}
 	setDefault(&cfg.UserRate, 2)
 	setDefault(&cfg.UserBurst, 4)

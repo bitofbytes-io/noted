@@ -89,7 +89,7 @@ func (s *imslpSearcher) acquireOutbound() (func(), bool) {
 	// with another caller's reservation, or the rejected token stays debited.
 	// The budget is measured under the lock because queueing on it spends time.
 	s.outboundMu.Lock()
-	remaining := s.cfg.OutboundMaxWait - time.Since(start)
+	remaining := s.cfg.OutboundMaxWait - s.cfg.since(start)
 	if remaining <= 0 {
 		s.outboundMu.Unlock()
 		release()
