@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/sync/singleflight"
+	"golang.org/x/time/rate"
 )
 
 const (
@@ -132,8 +133,12 @@ type imslpSearcher struct {
 
 	users *userLimiter
 
+	// outboundMu keeps a reservation and its rejection from interleaving with
+	// another caller's.
+	outboundMu sync.Mutex
+	outbound   *rate.Limiter
+
 	mu        sync.Mutex
-	outbound  tokenBucket
 	cache     *list.List
 	entries   map[string]*list.Element
 	failures  int
@@ -167,6 +172,8 @@ func newIMSLPSearcher(cfg IMSLPSearchConfig) *imslpSearcher {
 		users:   newUserLimiter(cfg.UserRate, cfg.UserBurst, cfg.UserIdle, cfg.Now),
 		cache:   list.New(),
 		entries: map[string]*list.Element{},
+
+		outbound: rate.NewLimiter(rate.Limit(cfg.OutboundRate), cfg.OutboundBurst),
 
 		files:       list.New(),
 		fileEntries: map[string]*list.Element{},

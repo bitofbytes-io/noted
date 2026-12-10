@@ -67,32 +67,40 @@ func (s *imslpSearcher) record(probe bool, err error, retryAfter time.Duration) 
 }
 
 // acquireOutbound shares IMSLP's request budget across all users. A request
-// that would wait longer than OutboundMaxWait is refused without calling IMSLP.
+// that would wait longer than OutboundMaxWait, for a slot and then a token
+// together, is refused without calling IMSLP.
+//
+// The slot comes first so that no token is held while waiting for it: a
+// reservation cancelled after later ones were made refunds nothing, so a caller
+// that timed out holding a future token would leak it. Once the slot is held the
+// token wait is bounded by what is left of OutboundMaxWait, and the wait that
+// follows cannot fail.
 func (s *imslpSearcher) acquireOutbound() (func(), bool) {
-	s.mu.Lock()
-	wait, ok := s.outbound.reserve(s.cfg.Now(), s.cfg.OutboundRate, s.cfg.OutboundBurst, s.cfg.OutboundMaxWait)
-	s.mu.Unlock()
-	if !ok {
-		return nil, false
-	}
+	start := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.OutboundMaxWait)
 	defer cancel()
-	// A request that never goes out hands its token back.
-	refund := func() (func(), bool) {
-		s.mu.Lock()
-		s.outbound.refund(s.cfg.OutboundBurst)
-		s.mu.Unlock()
+	select {
+	case s.slots <- struct{}{}:
+	case <-ctx.Done():
+		return nil, false
+	}
+	release := func() { <-s.slots }
+	remaining := max(s.cfg.OutboundMaxWait-time.Since(start), 0)
+	// Reserving and, when the wait is too long, cancelling must not interleave
+	// with another caller's reservation, or the rejected token stays debited.
+	s.outboundMu.Lock()
+	wait, ok := reserveWithin(s.outbound, s.cfg.Now(), remaining)
+	s.outboundMu.Unlock()
+	if !ok {
+		release()
 		return nil, false
 	}
 	if wait > 0 {
-		if err := s.cfg.Sleep(ctx, wait); err != nil {
-			return refund()
+		// The caller's context is not used, so this only fails if Sleep does.
+		if err := s.cfg.Sleep(context.Background(), wait); err != nil {
+			release()
+			return nil, false
 		}
 	}
-	select {
-	case s.slots <- struct{}{}:
-		return func() { <-s.slots }, true
-	case <-ctx.Done():
-		return refund()
-	}
+	return release, true
 }

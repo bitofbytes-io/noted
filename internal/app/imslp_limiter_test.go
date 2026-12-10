@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -116,15 +117,62 @@ func TestIMSLPSearchRefundsOutboundTokenWhenSlotWaitTimesOut(t *testing.T) {
 		close(done)
 	}()
 	<-started
-	// The only slot is busy: this caller takes the second token, then times out.
+	// The only slot is busy: this caller times out waiting for it, before it
+	// reserves a token, so the second token stays unused.
 	if result := mustSearch(t, s, "waiting"); result.Status != IMSLPStatusUnavailable {
 		t.Fatalf("slot wait: %+v", result)
 	}
 	close(release)
 	<-done
-	// The fake clock has not moved, so only a refunded token lets this through.
+	// The fake clock has not moved, so this only passes if the timed-out caller
+	// left its token unused.
 	if result := mustSearch(t, s, "next"); result.Status != IMSLPStatusReady {
 		t.Fatalf("token lost by the timed-out caller: %+v", result)
+	}
+}
+
+func TestIMSLPSearchOverlappingSlotTimeoutsKeepOutboundBudget(t *testing.T) {
+	clock := newFakeClock()
+	s, upstream := testIMSLPSearcher(t, clock, func(cfg *IMSLPSearchConfig) {
+		cfg.Client.Timeout = 5 * time.Second
+		cfg.OutboundRate, cfg.OutboundBurst, cfg.OutboundConcurrency = 10, 1, 1
+		cfg.OutboundMaxWait = 300 * time.Millisecond
+		// Waits do not move the clock, so reservations stay in the future.
+		cfg.Sleep = func(context.Context, time.Duration) error { return nil }
+	})
+	started, release := make(chan struct{}), make(chan struct{})
+	upstream.set(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Query().Get("srsearch"), "slow") {
+			close(started)
+			<-release
+		}
+		replyJSON(clairDeLunePage)(w, r)
+	})
+	done := make(chan struct{})
+	go func() {
+		mustSearch(t, s, "slow query")
+		close(done)
+	}()
+	<-started
+	// The slow request holds the only slot and the only token. Two callers
+	// time out waiting for the slot, before reserving a token, without
+	// reaching IMSLP.
+	var waiters sync.WaitGroup
+	for _, query := range []string{"first waiter", "second waiter"} {
+		waiters.Add(1)
+		go func() {
+			defer waiters.Done()
+			if result := mustSearch(t, s, query); result.Status != IMSLPStatusUnavailable {
+				t.Errorf("%s: %+v", query, result)
+			}
+		}()
+		time.Sleep(20 * time.Millisecond)
+	}
+	waiters.Wait()
+	close(release)
+	<-done
+	if tokens := s.outbound.TokensAt(clock.Now()); tokens < 0 {
+		t.Fatalf("timed-out callers left the outbound budget at %v tokens", tokens)
 	}
 }
 
