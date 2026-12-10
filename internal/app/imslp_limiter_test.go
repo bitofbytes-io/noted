@@ -136,14 +136,28 @@ func TestIMSLPSearchOverlappingSlotTimeoutsKeepOutboundBudget(t *testing.T) {
 	// Every slot wait arms a timer that only the test fires, so a caller stays
 	// queued for the slot until the test lets its wait expire.
 	armed := make(chan chan time.Time, 3)
+	var (
+		timersMu sync.Mutex
+		timers   []chan time.Time
+		draining bool
+	)
 	s, upstream := testIMSLPSearcher(t, clock, func(cfg *IMSLPSearchConfig) {
-		cfg.Client.Timeout = 5 * time.Second
+		// The slow request must stay in flight until the test releases it, so a
+		// client timeout cannot free the outbound slot during coordination.
+		cfg.Client.Timeout = 0
 		cfg.OutboundRate, cfg.OutboundBurst, cfg.OutboundConcurrency = 10, 1, 1
 		cfg.OutboundMaxWait = 250 * time.Millisecond
 		// Waits do not move the clock, so reservations stay in the future.
 		cfg.Sleep = func(context.Context, time.Duration) error { return nil }
 		cfg.newTimer = func(time.Duration) (<-chan time.Time, func() bool) {
 			expire := make(chan time.Time, 1)
+			timersMu.Lock()
+			if draining {
+				expire <- time.Time{}
+			} else {
+				timers = append(timers, expire)
+			}
+			timersMu.Unlock()
 			armed <- expire
 			return expire, func() bool { return true }
 		}
@@ -151,9 +165,6 @@ func TestIMSLPSearchOverlappingSlotTimeoutsKeepOutboundBudget(t *testing.T) {
 	started, release := make(chan struct{}), make(chan struct{})
 	var releaseOnce sync.Once
 	releaseSlow := func() { releaseOnce.Do(func() { close(release) }) }
-	// Registered after the fake upstream's cleanup, so it runs first and frees
-	// the handler even when the test fails before releasing it.
-	t.Cleanup(releaseSlow)
 	upstream.set(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Query().Get("srsearch"), "slow") {
 			close(started)
@@ -168,6 +179,24 @@ func TestIMSLPSearchOverlappingSlotTimeoutsKeepOutboundBudget(t *testing.T) {
 			t.Error(err)
 		}
 	}()
+	var waiters sync.WaitGroup
+	// Registered after the fake upstream's cleanup, so it runs first. Even when
+	// the test fails early it expires every slot wait, joins the waiters and
+	// frees the slow handler, so no goroutine outlives the test.
+	t.Cleanup(func() {
+		timersMu.Lock()
+		draining = true
+		for _, expire := range timers {
+			select {
+			case expire <- time.Time{}:
+			default:
+			}
+		}
+		timersMu.Unlock()
+		waiters.Wait()
+		releaseSlow()
+		<-done
+	})
 	select {
 	case <-started:
 	case <-time.After(5 * time.Second):
@@ -176,7 +205,6 @@ func TestIMSLPSearchOverlappingSlotTimeoutsKeepOutboundBudget(t *testing.T) {
 	// The slow request holds the only slot and the only token. Two callers
 	// wait for the slot together, so their waits overlap, and time out before
 	// reserving a token, without reaching IMSLP.
-	var waiters sync.WaitGroup
 	for _, query := range []string{"first waiter", "second waiter"} {
 		waiters.Add(1)
 		go func() {
