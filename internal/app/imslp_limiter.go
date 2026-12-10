@@ -77,11 +77,11 @@ func (s *imslpSearcher) record(probe bool, err error, retryAfter time.Duration) 
 // follows cannot fail.
 func (s *imslpSearcher) acquireOutbound() (func(), bool) {
 	start := time.Now()
-	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.OutboundMaxWait)
-	defer cancel()
+	expired, stop := s.cfg.newTimer(s.cfg.OutboundMaxWait)
+	defer stop()
 	select {
 	case s.slots <- struct{}{}:
-	case <-ctx.Done():
+	case <-expired:
 		return nil, false
 	}
 	release := func() { <-s.slots }
