@@ -136,11 +136,16 @@ func TestIMSLPSearchOverlappingSlotTimeoutsKeepOutboundBudget(t *testing.T) {
 	s, upstream := testIMSLPSearcher(t, clock, func(cfg *IMSLPSearchConfig) {
 		cfg.Client.Timeout = 5 * time.Second
 		cfg.OutboundRate, cfg.OutboundBurst, cfg.OutboundConcurrency = 10, 1, 1
-		cfg.OutboundMaxWait = 300 * time.Millisecond
+		cfg.OutboundMaxWait = 250 * time.Millisecond
 		// Waits do not move the clock, so reservations stay in the future.
 		cfg.Sleep = func(context.Context, time.Duration) error { return nil }
 	})
 	started, release := make(chan struct{}), make(chan struct{})
+	var releaseOnce sync.Once
+	releaseSlow := func() { releaseOnce.Do(func() { close(release) }) }
+	// Registered after the fake upstream's cleanup, so it runs first and frees
+	// the handler even when the test fails before releasing it.
+	t.Cleanup(releaseSlow)
 	upstream.set(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Query().Get("srsearch"), "slow") {
 			close(started)
@@ -150,29 +155,44 @@ func TestIMSLPSearchOverlappingSlotTimeoutsKeepOutboundBudget(t *testing.T) {
 	})
 	done := make(chan struct{})
 	go func() {
-		mustSearch(t, s, "slow query")
-		close(done)
+		defer close(done)
+		if _, err := s.search(context.Background(), "user-a", "slow query"); err != nil {
+			t.Error(err)
+		}
 	}()
-	<-started
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("slow request did not reach the fake upstream")
+	}
 	// The slow request holds the only slot and the only token. Two callers
-	// time out waiting for the slot, before reserving a token, without
-	// reaching IMSLP.
+	// start together, so their slot waits overlap, and time out before
+	// reserving a token, without reaching IMSLP.
+	begin := make(chan struct{})
 	var waiters sync.WaitGroup
 	for _, query := range []string{"first waiter", "second waiter"} {
 		waiters.Add(1)
 		go func() {
 			defer waiters.Done()
-			if result := mustSearch(t, s, query); result.Status != IMSLPStatusUnavailable {
-				t.Errorf("%s: %+v", query, result)
+			<-begin
+			result, err := s.search(context.Background(), "user-a", query)
+			if err != nil || result.Status != IMSLPStatusUnavailable {
+				t.Errorf("%s: %+v err=%v", query, result, err)
 			}
 		}()
-		time.Sleep(20 * time.Millisecond)
 	}
+	close(begin)
 	waiters.Wait()
-	close(release)
+	releaseSlow()
 	<-done
 	if tokens := s.outbound.TokensAt(clock.Now()); tokens < 0 {
 		t.Fatalf("timed-out callers left the outbound budget at %v tokens", tokens)
+	}
+	// The slow request took the only token, so the next one waits 100ms for the
+	// following token. Had the waiters kept theirs it would wait longer than
+	// OutboundMaxWait and be refused.
+	if result := mustSearch(t, s, "next"); result.Status != IMSLPStatusReady || upstream.hits.Load() != 2 {
+		t.Fatalf("budget lost by the timed-out callers: %+v hits=%d", result, upstream.hits.Load())
 	}
 }
 
