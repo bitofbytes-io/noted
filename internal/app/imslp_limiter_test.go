@@ -1,10 +1,12 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
+	"runtime/pprof"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -166,22 +168,20 @@ func TestIMSLPSearchOverlappingSlotTimeoutsKeepOutboundBudget(t *testing.T) {
 		t.Fatal("slow request did not reach the fake upstream")
 	}
 	// The slow request holds the only slot and the only token. Two callers
-	// start together, so their slot waits overlap, and time out before
+	// wait for the slot together, so their waits overlap, and time out before
 	// reserving a token, without reaching IMSLP.
-	begin := make(chan struct{})
 	var waiters sync.WaitGroup
 	for _, query := range []string{"first waiter", "second waiter"} {
 		waiters.Add(1)
 		go func() {
 			defer waiters.Done()
-			<-begin
 			result, err := s.search(context.Background(), "user-a", query)
 			if err != nil || result.Status != IMSLPStatusUnavailable {
 				t.Errorf("%s: %+v err=%v", query, result, err)
 			}
 		}()
 	}
-	close(begin)
+	waitForSlotWaiters(t, 2)
 	waiters.Wait()
 	releaseSlow()
 	<-done
@@ -193,6 +193,33 @@ func TestIMSLPSearchOverlappingSlotTimeoutsKeepOutboundBudget(t *testing.T) {
 	// OutboundMaxWait and be refused.
 	if result := mustSearch(t, s, "next"); result.Status != IMSLPStatusReady || upstream.hits.Load() != 2 {
 		t.Fatalf("budget lost by the timed-out callers: %+v hits=%d", result, upstream.hits.Load())
+	}
+}
+
+// waitForSlotWaiters blocks until n callers are inside acquireOutbound waiting
+// for a slot. The searcher has no hook for this, so it reads the goroutine
+// stacks. The callers stay there for OutboundMaxWait, so polling sees them.
+func waitForSlotWaiters(t *testing.T, n int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		var stacks bytes.Buffer
+		if err := pprof.Lookup("goroutine").WriteTo(&stacks, 2); err != nil {
+			t.Fatal(err)
+		}
+		waiting := 0
+		for _, stack := range strings.Split(stacks.String(), "\n\n") {
+			if strings.HasPrefix(strings.TrimSpace(stack), "goroutine") && strings.Contains(stack, "[select") && strings.Contains(stack, ").acquireOutbound(") {
+				waiting++
+			}
+		}
+		if waiting >= n {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d callers waiting for the outbound slot, want %d", waiting, n)
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
 
