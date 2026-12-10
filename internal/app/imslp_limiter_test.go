@@ -149,6 +149,9 @@ func TestIMSLPSearchOverlappingSlotTimeoutsKeepOutboundBudget(t *testing.T) {
 		cfg.OutboundMaxWait = 250 * time.Millisecond
 		// Waits do not move the clock, so reservations stay in the future.
 		cfg.Sleep = func(context.Context, time.Duration) error { return nil }
+		// No real time counts against the wait budget, so a scheduler stall
+		// cannot make the final request look as if its budget had run out.
+		cfg.since = func(time.Time) time.Duration { return 0 }
 		cfg.newTimer = func(time.Duration) (<-chan time.Time, func() bool) {
 			expire := make(chan time.Time, 1)
 			timersMu.Lock()
