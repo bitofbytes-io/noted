@@ -6,7 +6,7 @@
   "scripts": {
     "start": "ng serve",
     "build": "ng build",
-    "test": "NODE_OPTIONS=\"--no-experimental-webstorage ${NODE_OPTIONS:-}\" ng test",
+    "test": "node scripts/ng-test.mjs",
     "lint": "prettier --check \"src/**/*.{ts,html,scss}\" && tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.worker.json",
     "format": "prettier --write \"src/**/*.{ts,html,scss}\""
   },
