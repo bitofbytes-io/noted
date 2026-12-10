@@ -196,6 +196,59 @@ func TestIMSLPSearchOverlappingSlotTimeoutsKeepOutboundBudget(t *testing.T) {
 	}
 }
 
+func TestIMSLPSearchRefusesBudgetExpiredWhileQueuedForOutboundLock(t *testing.T) {
+	clock := newFakeClock()
+	s, upstream := testIMSLPSearcher(t, clock, func(cfg *IMSLPSearchConfig) {
+		cfg.OutboundRate, cfg.OutboundBurst, cfg.OutboundConcurrency = 1, 1, 1
+		cfg.OutboundMaxWait = 50 * time.Millisecond
+	})
+	// Another caller holds the outbound lock, so this one takes the free slot
+	// and then queues on the lock until its whole budget is spent.
+	s.outboundMu.Lock()
+	unlocked := false
+	unlock := func() {
+		if !unlocked {
+			unlocked = true
+			s.outboundMu.Unlock()
+		}
+	}
+	t.Cleanup(unlock)
+	type outcome struct {
+		result IMSLPSearch
+		err    error
+	}
+	queued := make(chan outcome, 1)
+	go func() {
+		result, err := s.search(context.Background(), "user-a", "queued")
+		queued <- outcome{result, err}
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for len(s.slots) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("caller did not take the outbound slot")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	time.Sleep(2 * s.cfg.OutboundMaxWait)
+	unlock()
+	select {
+	case got := <-queued:
+		if got.err != nil || got.result.Status != IMSLPStatusUnavailable || upstream.hits.Load() != 0 {
+			t.Fatalf("expired budget: %+v err=%v hits=%d", got.result, got.err, upstream.hits.Load())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("queued caller never returned")
+	}
+	if len(s.slots) != 0 {
+		t.Fatal("refused caller kept the outbound slot")
+	}
+	// The fake clock has not moved, so this only passes if the refused caller
+	// left the single burst token unused.
+	if result := mustSearch(t, s, "next"); result.Status != IMSLPStatusReady || upstream.hits.Load() != 1 {
+		t.Fatalf("token spent by the refused caller: %+v hits=%d", result, upstream.hits.Load())
+	}
+}
+
 func TestIMSLPSearchFailedProbeReopensBreaker(t *testing.T) {
 	clock := newFakeClock()
 	s, upstream := testIMSLPSearcher(t, clock, nil)
