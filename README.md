@@ -98,7 +98,7 @@ recreates and migrates it. It does not drop other databases or roles.
 ```sh
 make test            # Go and Angular unit tests
 make lint            # API lint, Prettier, and strict TypeScript
-make lint-api        # gofmt, go vet, and pinned golangci-lint (no Node.js required)
+make lint-api        # pinned golangci-lint incl. gofmt and govet (no Node.js required)
 make build           # Go and production Angular builds
 make test-migrations # isolated apply/rollback/reapply check (requires Docker)
 make docker-build    # build the production API and UI images

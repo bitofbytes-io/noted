@@ -10,11 +10,15 @@ linters:
     - bodyclose
     - ineffassign
     - unused
+    - govet
   settings:
     errcheck:
       check-blank: true
   exclusions:
     presets: []
+formatters:
+  enable:
+    - gofmt
 issues:
   max-issues-per-linter: 0
   max-same-issues: 0
