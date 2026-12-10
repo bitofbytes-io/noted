@@ -1,12 +1,10 @@
 package app
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
-	"runtime/pprof"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -135,12 +133,20 @@ func TestIMSLPSearchRefundsOutboundTokenWhenSlotWaitTimesOut(t *testing.T) {
 
 func TestIMSLPSearchOverlappingSlotTimeoutsKeepOutboundBudget(t *testing.T) {
 	clock := newFakeClock()
+	// Every slot wait arms a timer that only the test fires, so a caller stays
+	// queued for the slot until the test lets its wait expire.
+	armed := make(chan chan time.Time, 3)
 	s, upstream := testIMSLPSearcher(t, clock, func(cfg *IMSLPSearchConfig) {
 		cfg.Client.Timeout = 5 * time.Second
 		cfg.OutboundRate, cfg.OutboundBurst, cfg.OutboundConcurrency = 10, 1, 1
 		cfg.OutboundMaxWait = 250 * time.Millisecond
 		// Waits do not move the clock, so reservations stay in the future.
 		cfg.Sleep = func(context.Context, time.Duration) error { return nil }
+		cfg.newTimer = func(time.Duration) (<-chan time.Time, func() bool) {
+			expire := make(chan time.Time, 1)
+			armed <- expire
+			return expire, func() bool { return true }
+		}
 	})
 	started, release := make(chan struct{}), make(chan struct{})
 	var releaseOnce sync.Once
@@ -181,7 +187,21 @@ func TestIMSLPSearchOverlappingSlotTimeoutsKeepOutboundBudget(t *testing.T) {
 			}
 		}()
 	}
-	waitForSlotWaiters(t, 2)
+	// The slow request armed its timer first. Once both waiters have armed
+	// theirs, both are queued for the slot, so letting them expire together
+	// overlaps their waits.
+	<-armed
+	expire := [2]chan time.Time{}
+	for i := range expire {
+		select {
+		case expire[i] = <-armed:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%d callers waiting for the outbound slot, want 2", i)
+		}
+	}
+	for _, c := range expire {
+		c <- clock.Now()
+	}
 	waiters.Wait()
 	releaseSlow()
 	<-done
@@ -193,33 +213,6 @@ func TestIMSLPSearchOverlappingSlotTimeoutsKeepOutboundBudget(t *testing.T) {
 	// OutboundMaxWait and be refused.
 	if result := mustSearch(t, s, "next"); result.Status != IMSLPStatusReady || upstream.hits.Load() != 2 {
 		t.Fatalf("budget lost by the timed-out callers: %+v hits=%d", result, upstream.hits.Load())
-	}
-}
-
-// waitForSlotWaiters blocks until n callers are inside acquireOutbound waiting
-// for a slot. The searcher has no hook for this, so it reads the goroutine
-// stacks. The callers stay there for OutboundMaxWait, so polling sees them.
-func waitForSlotWaiters(t *testing.T, n int) {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		var stacks bytes.Buffer
-		if err := pprof.Lookup("goroutine").WriteTo(&stacks, 2); err != nil {
-			t.Fatal(err)
-		}
-		waiting := 0
-		for _, stack := range strings.Split(stacks.String(), "\n\n") {
-			if strings.HasPrefix(strings.TrimSpace(stack), "goroutine") && strings.Contains(stack, "[select") && strings.Contains(stack, ").acquireOutbound(") {
-				waiting++
-			}
-		}
-		if waiting >= n {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("%d callers waiting for the outbound slot, want %d", waiting, n)
-		}
-		time.Sleep(time.Millisecond)
 	}
 }
 
