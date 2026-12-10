@@ -69,19 +69,18 @@ func (s *imslpSearcher) record(probe bool, err error, retryAfter time.Duration) 
 // acquireOutbound shares IMSLP's request budget across all users. A request
 // that would wait longer than OutboundMaxWait is refused without calling IMSLP.
 func (s *imslpSearcher) acquireOutbound() (func(), bool) {
-	s.mu.Lock()
-	wait, ok := s.outbound.reserve(s.cfg.Now(), s.cfg.OutboundRate, s.cfg.OutboundBurst, s.cfg.OutboundMaxWait)
-	s.mu.Unlock()
+	now := s.cfg.Now()
+	res, wait, ok := reserveWithin(s.outbound, now, s.cfg.OutboundMaxWait)
 	if !ok {
 		return nil, false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.OutboundMaxWait)
 	defer cancel()
-	// A request that never goes out hands its token back.
+	// A request that never goes out hands its token back. Cancelling at the
+	// reservation time keeps a no-wait reservation refundable: CancelAt ignores
+	// reservations whose time to act is already before the given time.
 	refund := func() (func(), bool) {
-		s.mu.Lock()
-		s.outbound.refund(s.cfg.OutboundBurst)
-		s.mu.Unlock()
+		res.CancelAt(now)
 		return nil, false
 	}
 	if wait > 0 {

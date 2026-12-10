@@ -3,6 +3,8 @@ package app
 import (
 	"sync"
 	"time"
+
+	"golang.org/x/time/rate"
 )
 
 type ExportLimitError struct{ RetryAfter time.Duration }
@@ -10,9 +12,9 @@ type ExportLimitError struct{ RetryAfter time.Duration }
 func (*ExportLimitError) Error() string { return "library export limit reached" }
 
 type exportUser struct {
-	bucket tokenBucket
-	active bool
-	seen   time.Time
+	limiter *rate.Limiter
+	active  bool
+	seen    time.Time
 }
 type exportLimiter struct {
 	mu        sync.Mutex
@@ -38,16 +40,17 @@ func (l *exportLimiter) acquire(owner string) (func(), time.Duration) {
 	}
 	u := l.users[owner]
 	if u == nil {
-		u = &exportUser{}
+		u = &exportUser{limiter: rate.NewLimiter(rate.Every(5*time.Minute), 1)}
 		l.users[owner] = u
 	}
 	u.seen = now
-	u.bucket.refill(now, 1.0/300, 1)
 	if u.active {
 		return nil, time.Second
 	}
-	if !u.bucket.allow(now, 1.0/300, 1) {
-		return nil, time.Duration((1-u.bucket.tokens)*float64(5*time.Minute)) + time.Millisecond
+	res := u.limiter.ReserveN(now, 1)
+	if wait := res.DelayFrom(now); wait > 0 {
+		res.CancelAt(now)
+		return nil, wait + time.Millisecond
 	}
 	u.active = true
 	var once sync.Once
