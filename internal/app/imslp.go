@@ -50,6 +50,12 @@ type IMSLPSearchConfig struct {
 	Client  *http.Client
 	Now     func() time.Time
 	Sleep   func(context.Context, time.Duration) error
+	// newTimer times the wait for an outbound slot. Tests replace it to control
+	// when that wait expires.
+	newTimer func(time.Duration) (<-chan time.Time, func() bool)
+	// since measures real time spent queueing for an outbound slot and lock.
+	// Tests replace it so a scheduler stall cannot spend the wait budget.
+	since func(time.Time) time.Duration
 
 	UserRate  float64
 	UserBurst int
@@ -87,6 +93,15 @@ func (cfg IMSLPSearchConfig) withDefaults() IMSLPSearchConfig {
 	}
 	if cfg.Sleep == nil {
 		cfg.Sleep = sleepContext
+	}
+	if cfg.newTimer == nil {
+		cfg.newTimer = func(d time.Duration) (<-chan time.Time, func() bool) {
+			timer := time.NewTimer(d)
+			return timer.C, timer.Stop
+		}
+	}
+	if cfg.since == nil {
+		cfg.since = time.Since
 	}
 	setDefault(&cfg.UserRate, 2)
 	setDefault(&cfg.UserBurst, 4)
