@@ -12,7 +12,7 @@ practice, MusicXML, playback, and OMR product docs survive only in git history.
 
 Prerequisites:
 
-- Go 1.27.2 or newer
+- Go 1.27.5 or newer
 - Node.js `^22.22.3`, `^24.15.0` or `>=26` (Angular 22 requirement) and npm 11
 - Docker with Compose v2
 

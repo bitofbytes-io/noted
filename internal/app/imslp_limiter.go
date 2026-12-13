@@ -77,18 +77,24 @@ func (s *imslpSearcher) record(probe bool, err error, retryAfter time.Duration) 
 // follows cannot fail.
 func (s *imslpSearcher) acquireOutbound() (func(), bool) {
 	start := time.Now()
-	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.OutboundMaxWait)
-	defer cancel()
+	expired, stop := s.cfg.newTimer(s.cfg.OutboundMaxWait)
+	defer stop()
 	select {
 	case s.slots <- struct{}{}:
-	case <-ctx.Done():
+	case <-expired:
 		return nil, false
 	}
 	release := func() { <-s.slots }
-	remaining := max(s.cfg.OutboundMaxWait-time.Since(start), 0)
 	// Reserving and, when the wait is too long, cancelling must not interleave
 	// with another caller's reservation, or the rejected token stays debited.
+	// The budget is measured under the lock because queueing on it spends time.
 	s.outboundMu.Lock()
+	remaining := s.cfg.OutboundMaxWait - s.cfg.since(start)
+	if remaining <= 0 {
+		s.outboundMu.Unlock()
+		release()
+		return nil, false
+	}
 	wait, ok := reserveWithin(s.outbound, s.cfg.Now(), remaining)
 	s.outboundMu.Unlock()
 	if !ok {
