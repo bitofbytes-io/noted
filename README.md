@@ -93,6 +93,10 @@ provides the narrower clean-start alternative.
 project named `noted`, including its dedicated `noted-postgres` volume, then
 recreates and migrates it. It does not drop other databases or roles.
 
+Local Postgres is 19, whose image keeps its data under /var/lib/postgresql. A
+`noted-postgres` volume created by the older Postgres 17 setup can't be reused by
+it, so run `make db-reset` once to recreate the local database.
+
 ## Verify
 
 ```sh
