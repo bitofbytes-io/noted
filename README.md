@@ -95,7 +95,8 @@ recreates and migrates it. It does not drop other databases or roles.
 
 Local Postgres is 19, whose image keeps its data under /var/lib/postgresql. A
 `noted-postgres` volume created by the older Postgres 17 setup can't be reused by
-it, so run `make db-reset` once to recreate the local database.
+it, so run `make db-reset` once to recreate the local database. That deletes the
+volume, so dump any data you want to keep first.
 
 ## Verify
 
