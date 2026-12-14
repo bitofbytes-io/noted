@@ -154,16 +154,23 @@ func TestIMSLPRefusesBudgetExpiredWhileQueuedForOutboundLock(t *testing.T) {
 	// Another caller holds the outbound lock, so this one takes the free slot
 	// and then queues on the lock until its whole budget is spent.
 	s.outboundMu.Lock()
+	unlock := sync.OnceFunc(s.outboundMu.Unlock)
+	t.Cleanup(unlock)
 	acquired := make(chan bool, 1)
 	go func() {
 		_, ok := s.acquireOutbound()
 		acquired <- ok
 	}()
+	// A caller stalled past its budget before the slot wait never takes the slot.
+	deadline := time.Now().Add(5 * time.Second)
 	for len(s.slots) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("caller did not take the outbound slot")
+		}
 		time.Sleep(time.Millisecond)
 	}
 	time.Sleep(2 * s.cfg.OutboundMaxWait)
-	s.outboundMu.Unlock()
+	unlock()
 	if <-acquired {
 		t.Fatal("caller with an expired budget acquired the outbound slot")
 	}
