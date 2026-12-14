@@ -1,11 +1,15 @@
 // Shared TestBed setup for the Reader specs. Not part of the application bundle.
 import { Location } from '@angular/common';
+import { ElementRef, QueryList } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
-import { NEVER } from 'rxjs';
+import { NEVER, of } from 'rxjs';
 import { vi } from 'vitest';
 import { ApiService } from '../../core/api.service';
+import { ReaderMode, ReaderState } from '../../core/models';
+import { ReaderLayout } from './reader-layout';
 import { ReaderComponent } from './reader.component';
+import { SpreadPreference } from './reader.utils';
 
 export function configureReaderTestBed(
   api: object,
@@ -77,40 +81,84 @@ export function shownCanvases(root: HTMLElement) {
   });
 }
 
-export function spyOnCanvasPublishing(canvas: HTMLCanvasElement) {
-  const drawImage = vi.fn();
-  vi.spyOn(canvas, 'getContext').mockReturnValue({
-    drawImage,
-  } as unknown as CanvasRenderingContext2D);
-  return drawImage;
-}
-
-/** The renderer's `renderVisible`, bound so a test can start several renders by hand. */
-export function renderVisibleOf(component: ReaderComponent): () => Promise<void> {
-  const renderer = Reflect.get(component, 'renderer');
-  return () => renderer.renderVisible();
-}
-
-export function renderedPageOf(component: ReaderComponent) {
-  return Reflect.get(Reflect.get(component, 'renderer'), 'renderedPage');
-}
-
-export function renderedWidthsOf(component: ReaderComponent): Map<number, number> {
-  return Reflect.get(Reflect.get(component, 'renderer'), 'renderedWidths');
-}
-
-export function saveReaderStateNow(component: ReaderComponent): void {
-  Reflect.get(component, 'readerState').saveNow();
-}
-
-export function readerStateBlocked(component: ReaderComponent): boolean {
-  return Reflect.get(component, 'readerState').isBlocked;
-}
-
-export function layoutOf(component: ReaderComponent) {
+export function layoutOf(component: ReaderComponent): ReaderLayout {
   return Reflect.get(component, 'layout');
 }
 
-export function chromeOf(component: ReaderComponent) {
-  return Reflect.get(component, 'chrome');
+export function pageMetrics(pages: number) {
+  return Array.from({ length: pages }, (_, i) => ({ page: i + 1, ratio: 0.75 }));
+}
+
+export const initialReaderState: ReaderState = {
+  pieceId: 'piece',
+  pdfChecksumSha256: 'a'.repeat(64),
+  mode: 'page',
+  lastPage: 1,
+  scrollPosition: 0,
+  zoom: 1,
+  scrollSpeed: 5,
+  scrollPaused: true,
+};
+
+export function readerApi(state: ReaderState) {
+  return {
+    piece: () => of({ pdf: { checksumSha256: state.pdfChecksumSha256, contentUrl: '/pdf' } }),
+    readerState: () => of(state),
+    saveReaderState: vi.fn((_id: string, saved: ReaderState) => of(saved)),
+  };
+}
+
+export interface ReaderOptions {
+  pages?: number;
+  page?: number;
+  width?: number;
+  height?: number;
+  preference?: SpreadPreference;
+  mode?: ReaderMode;
+  scrollTop?: number;
+  paused?: boolean;
+}
+
+/** A loaded score without a mounted template. Rendering specs attach their own canvases. */
+export function loadedReader({
+  pages = 6,
+  page = 1,
+  width = 1366,
+  height = 1024,
+  preference = 'auto',
+  mode = 'page',
+  scrollTop = 0,
+  paused = true,
+}: ReaderOptions = {}) {
+  const state: ReaderState = {
+    ...initialReaderState,
+    mode,
+    lastPage: page,
+    scrollPosition: scrollTop,
+    scrollPaused: paused,
+  };
+  const api = readerApi(state);
+  const component = createReaderComponent(api);
+  const layout = layoutOf(component);
+  layout.viewport.set({ width, height });
+  layout.spreadPreference.set(preference);
+  Reflect.set(
+    component,
+    'stage',
+    new ElementRef({
+      clientWidth: width,
+      clientHeight: height,
+      scrollTop,
+      getBoundingClientRect: () => ({ left: 0, top: 0, bottom: height, height, width }),
+    }),
+  );
+  Reflect.set(component, 'scrollPages', new QueryList<ElementRef<HTMLElement>>());
+  Reflect.set(component, 'pieceId', state.pieceId);
+  Reflect.set(component, 'loadedPDFChecksum', state.pdfChecksumSha256);
+  Reflect.get(component, 'metrics').set(pageMetrics(pages));
+  Reflect.get(component, 'currentPage').set(page);
+  Reflect.get(component, 'mode').set(mode);
+  Reflect.get(component, 'paused').set(paused);
+  Reflect.get(component, 'loading').set(false);
+  return { component, layout, saveReaderState: api.saveReaderState };
 }
