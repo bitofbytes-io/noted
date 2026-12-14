@@ -15,7 +15,7 @@
         <p class="provenance">{{ provenance }}</p>
       }
     </div>
-    <button class="btn-quiet" type="button" [disabled]="host.busy()" (click)="changeWork()">
+    <button class="btn-quiet" type="button" [disabled]="store.busy()" (click)="changeWork()">
       Change
     </button>
   </div>
@@ -64,7 +64,7 @@
   @if (imslp.results().length) {
     <ul class="imslp-results" [class.stale]="imslp.resultsStale()" aria-label="IMSLP work results">
       @for (work of imslp.results(); track work.url) {
-        <li [class.chosen]="work.url === host.draft()?.metadata?.sourceUrl">
+        <li [class.chosen]="work.url === store.draft()?.metadata?.sourceUrl">
           <span class="imslp-work"
             ><strong>{{ work.title }}</strong
             ><small>{{ work.composer }}</small></span
@@ -72,7 +72,7 @@
           <button
             class="btn-secondary"
             type="button"
-            [disabled]="host.busy() || host.finalizing() || imslp.resultsStale()"
+            [disabled]="store.busy() || store.finalizing() || imslp.resultsStale()"
             (click)="selectWork(work)"
             [attr.aria-label]="'Open ' + work.title + ' by ' + work.composer + ' on IMSLP'"
           >
@@ -97,7 +97,7 @@
       <input
         type="url"
         [(ngModel)]="imslp.link"
-        [disabled]="host.busy()"
+        [disabled]="store.busy()"
         placeholder="https://imslp.org/wiki/…"
       />
     </label>
@@ -127,7 +127,7 @@
 }
 <div class="actions">
   @if (imslp.link) {
-    <button class="btn-secondary" (click)="openLink()" [disabled]="host.busy()">
+    <button class="btn-secondary" (click)="openLink()" [disabled]="store.busy()">
       <span>Open on IMSLP</span>
       <svg lucideExternalLink aria-hidden="true"></svg>
     </button>
@@ -135,7 +135,7 @@
   <button
     class="btn-secondary add-downloaded"
     (click)="addPdf.emit()"
-    [disabled]="host.busy() || host.editingEdges"
+    [disabled]="store.busy() || store.editingEdges"
   >
     Add downloaded PDF
   </button>

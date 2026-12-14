@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -97,186 +98,70 @@ func TestIMSLPSearchLateSuccessDoesNotCloseOpenBreaker(t *testing.T) {
 	}
 }
 
-func TestIMSLPSearchRefundsOutboundTokenWhenSlotWaitTimesOut(t *testing.T) {
-	s, upstream := testIMSLPSearcher(t, newFakeClock(), func(cfg *IMSLPSearchConfig) {
-		cfg.Client.Timeout = 5 * time.Second
-		cfg.OutboundRate, cfg.OutboundBurst, cfg.OutboundConcurrency = 1, 2, 1
-		cfg.OutboundMaxWait = 50 * time.Millisecond
+// outboundSearcher has one outbound slot and burst tokens refilled at rate per
+// second on clock, which only the test and the token waits move. Built inside a
+// synctest bubble, its slot wait runs on the bubble's clock instead.
+func outboundSearcher(clock *fakeClock, rate float64, burst int) *imslpSearcher {
+	return newIMSLPSearcher(IMSLPSearchConfig{
+		Now:                 clock.Now,
+		Sleep:               func(_ context.Context, d time.Duration) error { clock.Advance(d); return nil },
+		OutboundRate:        rate,
+		OutboundBurst:       burst,
+		OutboundConcurrency: 1,
+		OutboundMaxWait:     250 * time.Millisecond,
 	})
-	started, release := make(chan struct{}), make(chan struct{})
-	upstream.set(func(w http.ResponseWriter, r *http.Request) {
-		if strings.Contains(r.URL.Query().Get("srsearch"), "slow") {
-			close(started)
-			<-release
-		}
-		replyJSON(clairDeLunePage)(w, r)
-	})
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		mustSearch(t, s, "slow query")
-	}()
-	releaseSlow := sync.OnceFunc(func() {
-		close(release)
-		<-done
-	})
-	t.Cleanup(releaseSlow)
-	<-started
-	// The only slot is busy: this caller times out waiting for it, before it
-	// reserves a token, so the second token stays unused.
-	if result := mustSearch(t, s, "waiting"); result.Status != IMSLPStatusUnavailable {
-		t.Fatalf("slot wait: %+v", result)
-	}
-	releaseSlow()
-	// The fake clock has not moved, so this only passes if the timed-out caller
-	// left its token unused.
-	if result := mustSearch(t, s, "next"); result.Status != IMSLPStatusReady {
-		t.Fatalf("token lost by the timed-out caller: %+v", result)
-	}
 }
 
-func TestIMSLPSearchOverlappingSlotTimeoutsKeepOutboundBudget(t *testing.T) {
-	clock := newFakeClock()
-	// Every slot wait arms a timer that only the test fires, so a caller stays
-	// queued for the slot until the test lets its wait expire.
-	armed := make(chan chan time.Time, 3)
-	var (
-		timersMu sync.Mutex
-		timers   []chan time.Time
-		draining bool
-	)
-	s, upstream := testIMSLPSearcher(t, clock, func(cfg *IMSLPSearchConfig) {
-		// The slow request must stay in flight until the test releases it, so a
-		// client timeout cannot free the outbound slot during coordination.
-		cfg.Client.Timeout = 0
-		cfg.OutboundRate, cfg.OutboundBurst, cfg.OutboundConcurrency = 10, 1, 1
-		cfg.OutboundMaxWait = 250 * time.Millisecond
-		// Waits do not move the clock, so reservations stay in the future.
-		cfg.Sleep = func(context.Context, time.Duration) error { return nil }
-		// No real time counts against the wait budget, so a scheduler stall
-		// cannot make the final request look as if its budget had run out.
-		cfg.since = func(time.Time) time.Duration { return 0 }
-		cfg.newTimer = func(time.Duration) (<-chan time.Time, func() bool) {
-			expire := make(chan time.Time, 1)
-			timersMu.Lock()
-			if draining {
-				expire <- time.Time{}
-			} else {
-				timers = append(timers, expire)
-			}
-			timersMu.Unlock()
-			armed <- expire
-			return expire, func() bool { return true }
+func TestIMSLPOverlappingSlotTimeoutsKeepOutboundBudget(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		clock := newFakeClock()
+		s := outboundSearcher(clock, 10, 1)
+		release, ok := s.acquireOutbound()
+		if !ok {
+			t.Fatal("first caller refused")
 		}
-	})
-	started, release := make(chan struct{}), make(chan struct{})
-	var releaseOnce sync.Once
-	releaseSlow := func() { releaseOnce.Do(func() { close(release) }) }
-	upstream.set(func(w http.ResponseWriter, r *http.Request) {
-		if strings.Contains(r.URL.Query().Get("srsearch"), "slow") {
-			close(started)
-			<-release
+		// The first caller holds the only slot and the only token. Two callers
+		// wait for the slot together and time out before reserving a token.
+		var waiters sync.WaitGroup
+		for range 2 {
+			waiters.Go(func() {
+				if _, ok := s.acquireOutbound(); ok {
+					t.Error("caller acquired the held slot")
+				}
+			})
 		}
-		replyJSON(clairDeLunePage)(w, r)
-	})
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		if _, err := s.search(context.Background(), "user-a", "slow query"); err != nil {
-			t.Error(err)
-		}
-	}()
-	var waiters sync.WaitGroup
-	// Registered after the fake upstream's cleanup, so it runs first. Even when
-	// the test fails early it expires every slot wait, joins the waiters and
-	// frees the slow handler, so no goroutine outlives the test.
-	t.Cleanup(func() {
-		timersMu.Lock()
-		draining = true
-		for _, expire := range timers {
-			select {
-			case expire <- time.Time{}:
-			default:
-			}
-		}
-		timersMu.Unlock()
+		synctest.Wait()
+		time.Sleep(s.cfg.OutboundMaxWait)
 		waiters.Wait()
-		releaseSlow()
-		<-done
-	})
-	select {
-	case <-started:
-	case <-time.After(5 * time.Second):
-		t.Fatal("slow request did not reach the fake upstream")
-	}
-	// The slow request holds the only slot and the only token. Two callers
-	// wait for the slot together, so their waits overlap, and time out before
-	// reserving a token, without reaching IMSLP.
-	for _, query := range []string{"first waiter", "second waiter"} {
-		waiters.Add(1)
-		go func() {
-			defer waiters.Done()
-			result, err := s.search(context.Background(), "user-a", query)
-			if err != nil || result.Status != IMSLPStatusUnavailable {
-				t.Errorf("%s: %+v err=%v", query, result, err)
-			}
-		}()
-	}
-	// The slow request armed its timer first. Once both waiters have armed
-	// theirs, both are queued for the slot, so letting them expire together
-	// overlaps their waits.
-	<-armed
-	expire := [2]chan time.Time{}
-	for i := range expire {
-		select {
-		case expire[i] = <-armed:
-		case <-time.After(5 * time.Second):
-			t.Fatalf("%d callers waiting for the outbound slot, want 2", i)
+		release()
+		// The token clock has not moved, so the next caller waits 100ms for the
+		// following token, and longer for each token a timed-out caller kept.
+		before := clock.Now()
+		if _, ok := s.acquireOutbound(); !ok {
+			t.Fatal("budget lost by the timed-out callers")
 		}
-	}
-	for _, c := range expire {
-		c <- clock.Now()
-	}
-	waiters.Wait()
-	releaseSlow()
-	<-done
-	if tokens := s.outbound.TokensAt(clock.Now()); tokens < 0 {
-		t.Fatalf("timed-out callers left the outbound budget at %v tokens", tokens)
-	}
-	// The slow request took the only token, so the next one waits 100ms for the
-	// following token. Had the waiters kept theirs it would wait longer than
-	// OutboundMaxWait and be refused.
-	if result := mustSearch(t, s, "next"); result.Status != IMSLPStatusReady || upstream.hits.Load() != 2 {
-		t.Fatalf("budget lost by the timed-out callers: %+v hits=%d", result, upstream.hits.Load())
-	}
+		if waited := clock.Now().Sub(before); waited != 100*time.Millisecond {
+			t.Fatalf("waited %v for the next outbound token", waited)
+		}
+	})
 }
 
-func TestIMSLPSearchRefusesBudgetExpiredWhileQueuedForOutboundLock(t *testing.T) {
+// A goroutine queued on a mutex is not durably blocked in a synctest bubble,
+// so this wait runs on real time.
+func TestIMSLPRefusesBudgetExpiredWhileQueuedForOutboundLock(t *testing.T) {
 	clock := newFakeClock()
-	s, upstream := testIMSLPSearcher(t, clock, func(cfg *IMSLPSearchConfig) {
-		cfg.OutboundRate, cfg.OutboundBurst, cfg.OutboundConcurrency = 1, 1, 1
-		cfg.OutboundMaxWait = 50 * time.Millisecond
-	})
+	s := outboundSearcher(clock, 1, 1)
 	// Another caller holds the outbound lock, so this one takes the free slot
 	// and then queues on the lock until its whole budget is spent.
 	s.outboundMu.Lock()
-	unlocked := false
-	unlock := func() {
-		if !unlocked {
-			unlocked = true
-			s.outboundMu.Unlock()
-		}
-	}
+	unlock := sync.OnceFunc(s.outboundMu.Unlock)
 	t.Cleanup(unlock)
-	type outcome struct {
-		result IMSLPSearch
-		err    error
-	}
-	queued := make(chan outcome, 1)
+	acquired := make(chan bool, 1)
 	go func() {
-		result, err := s.search(context.Background(), "user-a", "queued")
-		queued <- outcome{result, err}
+		_, ok := s.acquireOutbound()
+		acquired <- ok
 	}()
+	// A caller stalled past its budget before the slot wait never takes the slot.
 	deadline := time.Now().Add(5 * time.Second)
 	for len(s.slots) == 0 {
 		if time.Now().After(deadline) {
@@ -286,21 +171,14 @@ func TestIMSLPSearchRefusesBudgetExpiredWhileQueuedForOutboundLock(t *testing.T)
 	}
 	time.Sleep(2 * s.cfg.OutboundMaxWait)
 	unlock()
-	select {
-	case got := <-queued:
-		if got.err != nil || got.result.Status != IMSLPStatusUnavailable || upstream.hits.Load() != 0 {
-			t.Fatalf("expired budget: %+v err=%v hits=%d", got.result, got.err, upstream.hits.Load())
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("queued caller never returned")
+	if <-acquired {
+		t.Fatal("caller with an expired budget acquired the outbound slot")
 	}
 	if len(s.slots) != 0 {
 		t.Fatal("refused caller kept the outbound slot")
 	}
-	// The fake clock has not moved, so this only passes if the refused caller
-	// left the single burst token unused.
-	if result := mustSearch(t, s, "next"); result.Status != IMSLPStatusReady || upstream.hits.Load() != 1 {
-		t.Fatalf("token spent by the refused caller: %+v hits=%d", result, upstream.hits.Load())
+	if tokens := s.outbound.TokensAt(clock.Now()); tokens != 1 {
+		t.Fatalf("refused caller left %v outbound tokens, want 1", tokens)
 	}
 }
 

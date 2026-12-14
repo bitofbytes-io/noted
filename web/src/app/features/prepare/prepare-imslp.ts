@@ -1,4 +1,4 @@
-import { Signal, WritableSignal, signal } from '@angular/core';
+import { signal } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { ImportDraft, IMSLPWork } from '../../core/models';
@@ -14,23 +14,6 @@ const IMSLP_CACHE_ENTRIES = 20;
 export interface IMSLPAddedFile {
   filename: string;
   match: string;
-}
-
-/**
- * What the IMSLP panel needs from the Prepare page around it: the draft it links a
- * work into, the page's busy state and error line, and the shared upload path.
- */
-export abstract class ImslpPanelHost {
-  abstract readonly draft: WritableSignal<ImportDraft | null>;
-  abstract readonly busy: Signal<boolean>;
-  abstract readonly finalizing: Signal<boolean>;
-  abstract readonly error: WritableSignal<string>;
-  abstract readonly imslp: ImslpSearch;
-  abstract readonly editingEdges: boolean;
-  abstract mark(): void;
-  abstract persist(): Promise<void>;
-  abstract uploadFiles(files: File[]): Promise<void>;
-  abstract applyIMSLP(): string | undefined;
 }
 
 /**

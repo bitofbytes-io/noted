@@ -1,12 +1,19 @@
 import { ComponentFixture } from '@angular/core/testing';
-import { By } from '@angular/platform-browser';
 import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ImportAsset, ImportDraft } from '../../core/models';
-import { PrepareImslpComponent } from './prepare-imslp.component';
+import { IMSLPWork, ImportAsset, ImportDraft, PieceInput } from '../../core/models';
 import { PrepareComponent } from './prepare.component';
 import { PrepareStore } from './prepare.store';
-import { PrepareApiMock, createPrepareFixture, draft } from './prepare-testing';
+import {
+  PrepareApiMock,
+  cleanUpImslpFixture,
+  createImslpFixture,
+  draft,
+  imslpPanel,
+  imslpResultButton,
+  nocturne,
+  prelude,
+} from './prepare-testing';
 
 describe('PrepareImslpComponent', () => {
   let fixture: ComponentFixture<PrepareComponent>;
@@ -14,177 +21,127 @@ describe('PrepareImslpComponent', () => {
   let api: PrepareApiMock;
   let openWindow: ReturnType<typeof vi.spyOn>;
 
-  const prelude = {
-    title: 'Prelude',
-    composer: 'Example, Ada',
-    url: 'https://imslp.org/wiki/Prelude_(Example,_Ada)',
-  };
-  const nocturne = {
-    title: 'Nocturne',
-    composer: 'Sample, Bea',
-    url: 'https://imslp.org/wiki/Nocturne_(Sample,_Bea)',
-  };
+  const panel = () => imslpPanel(fixture);
   /** A draft with no title or composer, so only IMSLP can fill them. */
   const showBlankDraft = () =>
     store.draft.set({
       ...structuredClone(draft),
       metadata: { ...structuredClone(draft.metadata), title: '', composer: '' },
     });
-
-  beforeEach(async () => {
-    ({ fixture, store, api, openWindow } = await createPrepareFixture());
-  });
-
-  afterEach(() => {
-    openWindow.mockRestore();
-  });
-
-  /** The IMSLP panel, opened on the Source step if it is not showing. */
-  const panel = () => {
-    store.sourceMode.set('imslp');
-    fixture.detectChanges();
-    return fixture.debugElement.query(By.directive(PrepareImslpComponent))
-      .componentInstance as PrepareImslpComponent;
+  /** Answers every search with `works` and runs one for them. */
+  const search = (...works: IMSLPWork[]) => {
+    api.searchIMSLP.mockReturnValue(of({ status: 'ready', results: works }));
+    store.imslp.query = 'music';
+    store.imslp.find();
   };
 
-  it('keeps work search fallback and prefills selected IMSLP metadata in the same draft', async () => {
-    const component = store;
-    api.searchIMSLP.mockReturnValue(of({ status: 'ready', results: [prelude] }));
-    component.sourceMode.set('imslp');
-    component.imslp.query = 'Prelude';
-    await component.imslp.find();
+  beforeEach(async () => {
+    ({ fixture, store, api, openWindow } = await createImslpFixture());
+  });
+
+  afterEach(() => cleanUpImslpFixture(openWindow));
+
+  it('keeps work search fallback and prefills selected IMSLP metadata in the same draft', () => {
+    search(prelude);
     fixture.detectChanges();
-    expect(api.searchIMSLP).toHaveBeenCalledWith('Prelude');
+    expect(api.searchIMSLP).toHaveBeenCalledWith('music');
     expect(fixture.nativeElement.textContent).toContain('Add downloaded PDF');
-    panel().selectWork(prelude);
-    expect(component.draft()?.metadata).toMatchObject({
+    void panel().selectWork(prelude);
+    expect(store.draft()?.metadata).toMatchObject({
       title: 'Draft score',
       composer: 'Example, Ada',
       sourceUrl: prelude.url,
     });
-    expect(component.imslp.link).toBe(prelude.url);
+    expect(store.imslp.link).toBe(prelude.url);
   });
 
-  it('does not select a work while uploading or finalizing', async () => {
-    const component = store;
-    api.searchIMSLP.mockReturnValue(of({ status: 'ready', results: [prelude] }));
-    component.sourceMode.set('imslp');
-    component.imslp.query = 'Prelude';
-    await component.imslp.find();
-
+  it('does not select a work while uploading or finalizing', () => {
+    search(prelude);
     for (const state of ['busy', 'finalizing'] as const) {
-      component[state].set(true);
+      store[state].set(true);
       fixture.detectChanges();
-      const select = fixture.nativeElement.querySelector(
-        'button[aria-label="Open Prelude by Example, Ada on IMSLP"]',
-      );
-      expect(select.disabled).toBe(true);
-      panel().selectWork(prelude);
-      expect(component.draft()?.metadata).toEqual(draft.metadata);
-      expect(component.imslp.link).toBe('');
+      expect(imslpResultButton(fixture, prelude).disabled).toBe(true);
+      void panel().selectWork(prelude);
+      expect(store.draft()?.metadata).toEqual(draft.metadata);
+      expect(store.imslp.link).toBe('');
       expect(openWindow).not.toHaveBeenCalled();
-      component[state].set(false);
+      store[state].set(false);
     }
     fixture.detectChanges();
-    expect(
-      fixture.nativeElement.querySelector(
-        'button[aria-label="Open Prelude by Example, Ada on IMSLP"]',
-      ).disabled,
-    ).toBe(false);
+    expect(imslpResultButton(fixture, prelude).disabled).toBe(false);
   });
 
-  it('updates only auto-owned fields when switching IMSLP works', async () => {
-    const component = store;
-    const [first, second] = [prelude, nocturne];
+  it('updates only auto-owned fields when switching IMSLP works', () => {
     showBlankDraft();
-    api.searchIMSLP.mockReturnValue(of({ status: 'ready', results: [first, second] }));
-    component.imslp.query = 'music';
-    await component.imslp.find();
-    component.sourceMode.set('imslp');
+    search(prelude, nocturne);
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain("Showing IMSLP's top matches");
 
-    panel().selectWork(first);
-    expect(component.draft()?.metadata).toMatchObject({
-      title: first.title,
-      composer: first.composer,
-      sourceUrl: first.url,
+    void panel().selectWork(prelude);
+    expect(store.draft()?.metadata).toMatchObject({
+      title: prelude.title,
+      composer: prelude.composer,
+      sourceUrl: prelude.url,
     });
-    panel().selectWork(second);
-    expect(component.draft()?.metadata).toMatchObject({
-      title: second.title,
-      composer: second.composer,
-      sourceUrl: second.url,
+    void panel().selectWork(nocturne);
+    expect(store.draft()?.metadata).toMatchObject({
+      title: nocturne.title,
+      composer: nocturne.composer,
+      sourceUrl: nocturne.url,
     });
 
-    component.updateMetadata('title', 'My printed edition');
-    panel().selectWork(first);
-    expect(component.draft()?.metadata).toMatchObject({
+    store.updateMetadata('title', 'My printed edition');
+    void panel().selectWork(prelude);
+    expect(store.draft()?.metadata).toMatchObject({
       title: 'My printed edition',
-      composer: first.composer,
-      sourceUrl: first.url,
+      composer: prelude.composer,
+      sourceUrl: prelude.url,
     });
-    component.updateMetadata('composer', 'Teacher attribution');
-    panel().selectWork(second);
-    expect(component.draft()?.metadata).toMatchObject({
+    store.updateMetadata('composer', 'Teacher attribution');
+    void panel().selectWork(nocturne);
+    expect(store.draft()?.metadata).toMatchObject({
       title: 'My printed edition',
       composer: 'Teacher attribution',
-      sourceUrl: second.url,
+      sourceUrl: nocturne.url,
     });
   });
 
-  it('keeps autofill ownership across saving and resuming a draft', async () => {
-    const component = store;
-    const [first, second] = [prelude, nocturne];
+  it.each<{
+    name: string;
+    edits: ['title' | 'composer', string][];
+    metadata: Partial<PieceInput>;
+    autoFill: NonNullable<ImportDraft['imslpAutoFill']>;
+  }>([
+    {
+      name: 'keeps IMSLP-filled fields IMSLP-owned',
+      edits: [],
+      metadata: { title: nocturne.title, composer: nocturne.composer },
+      autoFill: { title: nocturne.title, composer: nocturne.composer },
+    },
+    {
+      name: 'preserves manually edited fields',
+      edits: [
+        ['title', 'My printed edition'],
+        ['composer', ''],
+      ],
+      metadata: { title: 'My printed edition', composer: '' },
+      autoFill: { titleEdited: true, composerEdited: true },
+    },
+  ])('$name across saving and resuming the draft', async ({ edits, metadata, autoFill }) => {
     showBlankDraft();
-    api.searchIMSLP.mockReturnValue(of({ status: 'ready', results: [first, second] }));
-    component.imslp.query = 'music';
-    await component.imslp.find();
-    panel().selectWork(first);
-    await component.persist();
-    const saved = structuredClone(component.draft()!);
-    api.importDraft.mockReturnValue(of(saved));
-    await component.load();
-    panel().selectWork(second);
-    expect(component.draft()?.metadata).toMatchObject({
-      title: second.title,
-      composer: second.composer,
-      sourceUrl: second.url,
-    });
-    expect(component.draft()?.imslpAutoFill).toMatchObject({
-      title: second.title,
-      composer: second.composer,
-    });
-  });
-
-  it('preserves manually edited fields across IMSLP draft resume', async () => {
-    const component = store;
-    const [first, second] = [prelude, nocturne];
-    showBlankDraft();
-    api.searchIMSLP.mockReturnValue(of({ status: 'ready', results: [first, second] }));
-    component.imslp.query = 'music';
-    await component.imslp.find();
-    panel().selectWork(first);
-    component.updateMetadata('title', 'My printed edition');
-    component.updateMetadata('composer', '');
-    await component.persist();
-    api.importDraft.mockReturnValue(of(structuredClone(component.draft()!)));
-    await component.load();
-    panel().selectWork(second);
-    expect(component.draft()?.metadata).toMatchObject({
-      title: 'My printed edition',
-      composer: '',
-      sourceUrl: second.url,
-    });
-    expect(component.draft()?.imslpAutoFill).toMatchObject({
-      titleEdited: true,
-      composerEdited: true,
-    });
+    search(prelude, nocturne);
+    void panel().selectWork(prelude);
+    for (const [field, value] of edits) store.updateMetadata(field, value);
+    await store.persist();
+    api.importDraft.mockReturnValue(of(structuredClone(store.draft()!)));
+    await store.load();
+    void panel().selectWork(nocturne);
+    expect(store.draft()?.metadata).toMatchObject({ ...metadata, sourceUrl: nocturne.url });
+    expect(store.draft()?.imslpAutoFill).toMatchObject(autoFill);
   });
 
   it('opens a draft that arrived with its PDF, as from Send to Noted, on the Pages step', async () => {
-    const component = store;
-    vi.spyOn(component.preview, 'render').mockResolvedValue();
+    vi.spyOn(store.preview, 'render').mockResolvedValue();
     const source = {
       id: 'shared-pdf',
       filename: 'IMSLP01240-Debussy_-_Clair_de_lune.pdf',
@@ -210,11 +167,11 @@ describe('PrepareImslpComponent', () => {
       },
     };
     api.importDraft.mockReturnValue(of(structuredClone(shared)));
-    await component.load();
+    await store.load();
     fixture.detectChanges();
-    expect(component.step()).toBe('pages');
-    expect(component.imslp.link).toBe(shared.metadata.sourceUrl);
-    expect(component.imslp.added()).toEqual([]);
+    expect(store.step()).toBe('pages');
+    expect(store.imslp.link).toBe(shared.metadata.sourceUrl);
+    expect(store.imslp.added()).toEqual([]);
     const next = [...fixture.nativeElement.querySelectorAll('footer .btn-primary')].find(
       (button: HTMLButtonElement) => button.textContent?.includes('Continue'),
     ) as HTMLButtonElement;
@@ -222,34 +179,32 @@ describe('PrepareImslpComponent', () => {
   });
 
   it('updates pasted IMSLP work metadata when the work link changes after resume', async () => {
-    const component = store;
     showBlankDraft();
-    component.imslp.link = prelude.url;
-    component.applyIMSLP();
-    expect(component.draft()?.metadata).toMatchObject({
+    store.imslp.link = prelude.url;
+    store.applyIMSLP();
+    expect(store.draft()?.metadata).toMatchObject({
       title: 'Prelude',
       composer: 'Example, Ada',
     });
-    await component.persist();
-    api.importDraft.mockReturnValue(of(structuredClone(component.draft()!)));
-    await component.load();
-    component.imslp.link = nocturne.url;
-    component.applyIMSLP();
-    expect(component.draft()?.metadata).toMatchObject({
+    await store.persist();
+    api.importDraft.mockReturnValue(of(structuredClone(store.draft()!)));
+    await store.load();
+    store.imslp.link = nocturne.url;
+    store.applyIMSLP();
+    expect(store.draft()?.metadata).toMatchObject({
       title: 'Nocturne',
       composer: 'Sample, Bea',
-      sourceUrl: component.imslp.link,
+      sourceUrl: store.imslp.link,
     });
   });
 
-  it('replaces an auto-owned filename fallback with a selected work title', async () => {
-    const component = store;
+  it('replaces an auto-owned filename fallback with a selected work title', () => {
     showBlankDraft();
-    component.imslp.link = 'https://imslp.org/wiki/(Composer,_Name)';
-    component.applyIMSLP();
-    expect(component.draft()?.imslpAutoFill?.title).toBe('');
+    store.imslp.link = 'https://imslp.org/wiki/(Composer,_Name)';
+    store.applyIMSLP();
+    expect(store.draft()?.imslpAutoFill?.title).toBe('');
     // This is the draft returned by UploadImportSource after its filename fallback.
-    component.draft.update((d) =>
+    store.draft.update((d) =>
       d
         ? {
             ...d,
@@ -258,11 +213,9 @@ describe('PrepareImslpComponent', () => {
           }
         : null,
     );
-    api.searchIMSLP.mockReturnValue(of({ status: 'ready', results: [nocturne] }));
-    component.imslp.query = 'Nocturne';
-    await component.imslp.find();
-    panel().selectWork(nocturne);
-    expect(component.draft()?.metadata).toMatchObject({
+    search(nocturne);
+    void panel().selectWork(nocturne);
+    expect(store.draft()?.metadata).toMatchObject({
       title: nocturne.title,
       sourceUrl: nocturne.url,
     });

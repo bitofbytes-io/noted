@@ -1,12 +1,13 @@
 // Shared TestBed setup for the Prepare specs. Not part of the application bundle.
 import { Type } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { Observable, of } from 'rxjs';
 import { vi } from 'vitest';
 import { ApiService } from '../../core/api.service';
-import { ImportAsset, ImportDraft, IMSLPSearch, Piece } from '../../core/models';
-import { ImslpPanelHost } from './prepare-imslp';
+import { ImportAsset, ImportDraft, IMSLPSearch, IMSLPWork, Piece } from '../../core/models';
+import { PrepareImslpComponent } from './prepare-imslp.component';
 import { PrepareComponent } from './prepare.component';
 import { PrepareStore } from './prepare.store';
 
@@ -98,11 +99,7 @@ export async function createPrepareChild<T>(
   const api = prepareApiMock();
   await TestBed.configureTestingModule({
     imports: [type],
-    providers: [
-      ...prepareProviders(api),
-      PrepareStore,
-      { provide: ImslpPanelHost, useExisting: PrepareStore },
-    ],
+    providers: [...prepareProviders(api), PrepareStore],
   }).compileComponents();
   const store = TestBed.inject(PrepareStore);
   await store.ready;
@@ -130,4 +127,54 @@ export async function createPrepareFixture(): Promise<{
   await fixture.whenStable();
   const store = fixture.debugElement.injector.get(PrepareStore);
   return { fixture, store, api, openWindow };
+}
+
+export const prelude: IMSLPWork = {
+  title: 'Prelude',
+  composer: 'Example, Ada',
+  url: 'https://imslp.org/wiki/Prelude_(Example,_Ada)',
+};
+
+export const nocturne: IMSLPWork = {
+  title: 'Nocturne',
+  composer: 'Sample, Bea',
+  url: 'https://imslp.org/wiki/Nocturne_(Sample,_Bea)',
+};
+
+/** Renders Prepare with the IMSLP panel open, on fake timers for its debounce and retries. */
+export async function createImslpFixture() {
+  const prepared = await createPrepareFixture();
+  vi.useFakeTimers();
+  imslpPanel(prepared.fixture);
+  return prepared;
+}
+
+/** Undoes `createImslpFixture`, and clears the focus and selection a search field leaves. */
+export function cleanUpImslpFixture(openWindow: ReturnType<typeof vi.spyOn>) {
+  openWindow.mockRestore();
+  vi.useRealTimers();
+  (document.activeElement as HTMLElement | null)?.blur();
+  document.getSelection()?.removeAllRanges();
+}
+
+/** The IMSLP panel, opened on the Source step if it is not showing, e.g. after a reload. */
+export function imslpPanel(fixture: ComponentFixture<PrepareComponent>): PrepareImslpComponent {
+  fixture.debugElement.injector.get(PrepareStore).sourceMode.set('imslp');
+  fixture.detectChanges();
+  return fixture.debugElement.query(By.directive(PrepareImslpComponent)).componentInstance;
+}
+
+/** Puts `query` in the search field as one keystroke would. */
+export function typeImslpQuery(store: PrepareStore, query: string) {
+  store.imslp.query = query;
+  store.imslp.input();
+}
+
+export function imslpResultButton(
+  fixture: ComponentFixture<PrepareComponent>,
+  work: IMSLPWork,
+): HTMLButtonElement {
+  return fixture.nativeElement.querySelector(
+    `button[aria-label="Open ${work.title} by ${work.composer} on IMSLP"]`,
+  );
 }
