@@ -163,7 +163,7 @@ describe('PrepareComponent', () => {
       showPages('a', 'b');
       store.selected.set(1);
       store.edits.toggle('b');
-      store.edits.rotate();
+      store.edits.change('angle', 2);
       api.importDraft.mockReturnValueOnce(
         of({ ...store.draft()!, manifest: { version: 1, pages: pages('c') } }),
       );
@@ -172,6 +172,9 @@ describe('PrepareComponent', () => {
 
       expect(store.page?.id).toBe('c');
       expect(store.selectedIDs().size).toBe(0);
+      store.edits.change('angle', 3);
+      store.edits.undo();
+      expect(store.page?.angle).toBeUndefined();
       store.edits.undo();
       expect(store.draft()!.manifest.pages).toEqual(pages('c'));
     });
