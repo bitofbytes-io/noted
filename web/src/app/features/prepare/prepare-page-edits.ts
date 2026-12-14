@@ -136,17 +136,6 @@ export class PageEdits {
     this.changed();
   }
 
-  resetAll() {
-    const d = this.store.draft();
-    if (!d || this.store.busy()) return;
-    this.remember();
-    d.manifest = {
-      version: 1,
-      pages: d.manifest.pages.map(({ id, sourceId, page }) => ({ id, sourceId, page })),
-    };
-    this.changed();
-  }
-
   choose(index: number) {
     const store = this.store;
     if (this.locked) return;

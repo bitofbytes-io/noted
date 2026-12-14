@@ -146,17 +146,18 @@ describe('preparedPhotoKey', () => {
 });
 
 describe('PreparedPageCache', () => {
-  it('enforces byte and entry limits and refreshes recently read entries', () => {
+  it('evicts the oldest entries to stay within entry and byte limits', () => {
     const cache = new PreparedPageCache(2, 8);
-    cache.set('a', new ArrayBuffer(4));
-    cache.set('b', new ArrayBuffer(4));
-    expect(cache.get('a')).toBeDefined();
-    cache.set('c', new ArrayBuffer(4));
+    cache.set('a', new ArrayBuffer(2));
+    cache.set('b', new ArrayBuffer(2));
+    cache.set('c', new ArrayBuffer(2));
+    expect(cache.has('a')).toBe(false);
+    expect(cache.has('b')).toBe(true);
 
-    expect(cache.has('a')).toBe(true);
+    cache.set('d', new ArrayBuffer(7));
     expect(cache.has('b')).toBe(false);
-    expect(cache.has('c')).toBe(true);
-    expect(cache.bytes).toBe(8);
+    expect(cache.has('c')).toBe(false);
+    expect(cache.has('d')).toBe(true);
 
     cache.set('too-large', new ArrayBuffer(9));
     expect(cache.has('too-large')).toBe(false);
@@ -167,8 +168,7 @@ describe('PreparedPageCache', () => {
     cache.set('page', new ArrayBuffer(5));
 
     expect(cache.take('page')?.byteLength).toBe(5);
-    expect(cache.size).toBe(0);
-    expect(cache.bytes).toBe(0);
+    expect(cache.has('page')).toBe(false);
   });
 });
 
@@ -205,6 +205,7 @@ describe('ProcessingWorkerClient', () => {
 
     const first = client.run({ kind: 'preview' });
     const firstID = workers[0].postMessage.mock.calls[0][0].requestId;
+    workers[0].reply({ blob: new Blob() });
     workers[0].reply({ requestId: 'stale', blob: new Blob() });
     expect(client.activeRequest).toBe(true);
     workers[0].reply({ requestId: firstID, blob: new Blob() });
@@ -217,16 +218,6 @@ describe('ProcessingWorkerClient', () => {
 
     expect(workers).toHaveLength(1);
     expect(workers[0].terminate).not.toHaveBeenCalled();
-  });
-
-  it('accepts a legacy response without a request id', async () => {
-    const worker = new FakeWorker();
-    const client = new ProcessingWorkerClient(() => worker as unknown as Worker);
-    const request = client.run({ kind: 'build' });
-
-    worker.reply({ bytes: new ArrayBuffer(2) });
-
-    expect((await request).bytes?.byteLength).toBe(2);
   });
 
   it('discards a worker after an operation error', async () => {
