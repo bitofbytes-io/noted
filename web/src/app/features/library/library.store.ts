@@ -37,10 +37,10 @@ import {
 type PieceLoadResult =
   { pieces: PieceSummary[]; continued: PieceSummary | null } | { error: unknown };
 
-/** One row's status saves: the latest choice, the last saved row, and the save queue. */
+/** One row's status saves: the latest choice, the last saved status, and the save queue. */
 interface StatusSave {
   latest: PieceStatus;
-  saved: PieceSummary;
+  saved: PieceStatus;
   queue: Promise<void>;
   /** The row's select, reset directly on failure: a fast failure leaves no binding change. */
   control: HTMLSelectElement;
@@ -215,7 +215,7 @@ export class LibraryStore implements OnDestroy {
       const updated = await firstValueFrom(
         this.api.updatePiece(piece.id, { favorite: !piece.favorite }),
       );
-      this.replaceRow(summaryOf(updated));
+      this.updateRow(piece.id, summaryOf(updated));
     } catch (error) {
       this.error.set(errorMessage(error));
     }
@@ -224,7 +224,7 @@ export class LibraryStore implements OnDestroy {
   /**
    * Shows the choice at once and saves it. A row's saves run one at a time, and
    * only the latest choice is saved or shown, so a slow older request can never
-   * overwrite a newer status. A failed save puts back the last saved row. A row
+   * overwrite a newer status. A failed save restores only the saved status. A row
    * that no longer fits the filter leaves the list at once; Continue spans the
    * whole library, so its row stays.
    */
@@ -233,14 +233,14 @@ export class LibraryStore implements OnDestroy {
     if (status === piece.status) return;
     const pending = this.statusSaves.get(piece.id) ?? {
       latest: status,
-      saved: piece,
+      saved: piece.status,
       queue: Promise.resolve(),
       control,
     };
     pending.latest = status;
     pending.control = control;
     this.statusSaves.set(piece.id, pending);
-    this.replaceRow({ ...piece, status });
+    this.updateRow(piece.id, { status });
     const done = pending.queue.then(() => this.saveStatus(piece.id, status, pending));
     pending.queue = done;
     await done;
@@ -323,20 +323,21 @@ export class LibraryStore implements OnDestroy {
     if (pending.latest !== status) return;
     try {
       const updated = summaryOf(await firstValueFrom(this.api.updatePiece(id, { status })));
-      pending.saved = updated;
-      if (pending.latest === status) this.replaceRow(updated);
+      pending.saved = updated.status;
+      if (pending.latest === status) this.updateRow(id, updated);
     } catch (error) {
       if (pending.latest !== status) return;
       this.error.set(errorMessage(error));
-      this.replaceRow(pending.saved);
-      pending.control.value = pending.saved.status;
+      this.updateRow(id, { status: pending.saved });
+      pending.control.value = pending.saved;
     }
   }
 
   /** Shows a changed row; the list refilters and re-sorts itself. */
-  private replaceRow(piece: PieceSummary): void {
-    this.allPieces.update((pieces) => pieces.map((row) => (row.id === piece.id ? piece : row)));
-    if (this.offered()?.id === piece.id) this.offered.set(piece);
+  private updateRow(id: string, change: Partial<PieceSummary>): void {
+    const update = (row: PieceSummary) => (row.id === id ? { ...row, ...change } : row);
+    this.allPieces.update((pieces) => pieces.map(update));
+    this.offered.update((row) => row && update(row));
   }
 }
 
