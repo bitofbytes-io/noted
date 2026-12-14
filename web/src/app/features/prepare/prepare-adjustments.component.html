@@ -105,10 +105,14 @@
       Remove from this copy
     </button>
   </div>
+}
+@if (store.page || edits.hasHistory) {
   <div class="actions">
-    <button class="btn-quiet" (click)="edits.resetPage()" [disabled]="store.locked">
-      Reset page
-    </button>
+    @if (store.page) {
+      <button class="btn-quiet" (click)="edits.resetPage()" [disabled]="store.locked">
+        Reset page
+      </button>
+    }
     <button class="btn-quiet" (click)="edits.undo()" [disabled]="store.locked">Undo</button>
   </div>
 }

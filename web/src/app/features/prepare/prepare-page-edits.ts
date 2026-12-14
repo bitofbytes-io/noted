@@ -103,6 +103,10 @@ export class PageEdits {
     this.endGesture();
   }
 
+  get hasHistory() {
+    return this.history.length > 0;
+  }
+
   undo() {
     const store = this.store;
     if (this.locked) return;

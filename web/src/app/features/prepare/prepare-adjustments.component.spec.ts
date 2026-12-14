@@ -75,6 +75,9 @@ describe('PrepareAdjustmentsComponent', () => {
     button(root, 'Reset page').click();
     button(root, 'Remove from this copy').click();
     expect(store.draft()!.manifest.pages).toHaveLength(0);
+    fixture.detectChanges();
+    button(root, 'Undo').click();
+    expect(store.page?.id).toBe('page');
   });
 
   it('starts the edge editor and locks the page controls meanwhile', async () => {
