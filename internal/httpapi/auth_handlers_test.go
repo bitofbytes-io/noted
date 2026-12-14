@@ -65,16 +65,12 @@ func TestSessionCookieTracksServerExpiryAndSurvivesAMissingCookie(t *testing.T) 
 		AppEnv: "production", AuthMode: "google", SessionTTL: 90 * 24 * time.Hour,
 	}, nil)
 
-	missing := httptest.NewRequest(http.MethodGet, "/api/session", nil)
-	missingResponse := httptest.NewRecorder()
-	router.ServeHTTP(missingResponse, missing)
+	missingResponse := serve(router, httptest.NewRequest(http.MethodGet, "/api/session", nil))
 	if cookie := responseCookie(missingResponse, auth.SessionCookieName); cookie != nil {
 		t.Fatalf("request without a session cookie deleted it: %+v", cookie)
 	}
 
-	anonymous := httptest.NewRequest(http.MethodGet, "/api/pieces/", nil)
-	anonymousResponse := httptest.NewRecorder()
-	router.ServeHTTP(anonymousResponse, anonymous)
+	anonymousResponse := serve(router, httptest.NewRequest(http.MethodGet, "/api/pieces/", nil))
 	if anonymousResponse.Code != http.StatusUnauthorized {
 		t.Fatalf("anonymous status = %d, want 401", anonymousResponse.Code)
 	}
@@ -89,8 +85,7 @@ func TestSessionCookieTracksServerExpiryAndSurvivesAMissingCookie(t *testing.T) 
 	invalid.AddCookie(&http.Cookie{
 		Name: auth.SessionCookieName, Value: "stale", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 	})
-	invalidResponse := httptest.NewRecorder()
-	rejected.ServeHTTP(invalidResponse, invalid)
+	invalidResponse := serve(rejected, invalid)
 	if invalidResponse.Code != http.StatusUnauthorized {
 		t.Fatalf("invalid session status = %d, want 401", invalidResponse.Code)
 	}
@@ -103,8 +98,7 @@ func TestSessionCookieTracksServerExpiryAndSurvivesAMissingCookie(t *testing.T) 
 		request.AddCookie(&http.Cookie{
 			Name: auth.SessionCookieName, Value: "opaque-token", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 		})
-		response := httptest.NewRecorder()
-		router.ServeHTTP(response, request)
+		response := serve(router, request)
 		if response.Code != http.StatusOK {
 			t.Fatalf("%s status = %d, body %s", path, response.Code, response.Body.String())
 		}
@@ -140,27 +134,11 @@ func TestGoogleModeRejectsMissingSession(t *testing.T) {
 	router := NewRouter(&fakeBackend{}, &fakeAuthenticator{}, config.Config{
 		AppEnv: "test", AuthMode: "google", MaxUploadBytes: 1024,
 	}, nil)
-	request := httptest.NewRequest(http.MethodGet, "/api/pieces/", nil)
-	response := httptest.NewRecorder()
-	router.ServeHTTP(response, request)
-	if response.Code != http.StatusUnauthorized {
-		t.Fatalf("status = %d, want 401: %s", response.Code, response.Body.String())
-	}
-}
-
-func TestGoogleModeRejectsUnauthenticatedPDFDownload(t *testing.T) {
-	router := NewRouter(&fakeBackend{}, &fakeAuthenticator{}, config.Config{
-		AppEnv: "test", AuthMode: "google", MaxUploadBytes: 1024,
-	}, nil)
-	request := httptest.NewRequest(
-		http.MethodGet,
-		"/api/pieces/"+testPieceID+"/pdf/download",
-		nil,
-	)
-	response := httptest.NewRecorder()
-	router.ServeHTTP(response, request)
-	if response.Code != http.StatusUnauthorized {
-		t.Fatalf("status = %d, want 401: %s", response.Code, response.Body.String())
+	for _, path := range []string{"/api/pieces/", "/api/pieces/" + testPieceID + "/pdf/download"} {
+		response := serve(router, httptest.NewRequest(http.MethodGet, path, nil))
+		if response.Code != http.StatusUnauthorized {
+			t.Fatalf("%s: status = %d, want 401: %s", path, response.Code, response.Body.String())
+		}
 	}
 }
 

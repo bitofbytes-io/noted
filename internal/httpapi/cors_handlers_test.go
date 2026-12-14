@@ -1,9 +1,6 @@
 package httpapi
 
 import (
-	"bytes"
-	"io"
-	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -36,9 +33,7 @@ func TestCORSRejectsStateChangingRequestsFromMismatchedOriginBeforeAuthenticatio
 			request := httptest.NewRequest(test.method, test.path, strings.NewReader(test.body))
 			request.Header.Set("Origin", "https://untrusted.example.test")
 			request.Header.Set("Content-Type", "application/json")
-			response := httptest.NewRecorder()
-
-			router.ServeHTTP(response, request)
+			response := serve(router, request)
 
 			if response.Code != http.StatusForbidden ||
 				response.Body.String() != "{\"error\":\"request origin is not allowed\"}\n" {
@@ -64,27 +59,9 @@ func TestCORSRejectsMultipartMutationFromMismatchedOrigin(t *testing.T) {
 		AppEnv: "test", AuthMode: "development", DevUserEmail: "learner@noted.local",
 		MaxUploadBytes: 1024, AllowedOrigin: testAllowedOrigin,
 	}, nil)
-	body := &bytes.Buffer{}
-	form := multipart.NewWriter(body)
-	if err := form.WriteField("revision", "1"); err != nil {
-		t.Fatal(err)
-	}
-	file, err := form.CreateFormFile("file", "score.pdf")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := io.WriteString(file, "%PDF-safe"); err != nil {
-		t.Fatal(err)
-	}
-	if err := form.Close(); err != nil {
-		t.Error(err)
-	}
-	request := httptest.NewRequest(http.MethodPost, "/api/imports/"+testPieceID+"/sources", body)
+	request := draftRequest(t, testDraftPath+"/sources", 1, []byte("%PDF-safe"))
 	request.Header.Set("Origin", "https://untrusted.example.test")
-	request.Header.Set("Content-Type", form.FormDataContentType())
-	response := httptest.NewRecorder()
-
-	router.ServeHTTP(response, request)
+	response := serve(router, request)
 
 	if response.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403: %s", response.Code, response.Body.String())
@@ -104,8 +81,7 @@ func TestCORSAllowsConfiguredOriginAndPreflight(t *testing.T) {
 	)
 	request.Header.Set("Origin", testAllowedOrigin)
 	request.Header.Set("Content-Type", "application/json")
-	response := httptest.NewRecorder()
-	testRouter(fake, 1024).ServeHTTP(response, request)
+	response := serve(testRouter(fake, 1024), request)
 
 	if response.Code != http.StatusCreated || fake.createUserID != testUserID {
 		t.Fatalf("configured origin request failed: %d %s", response.Code, response.Body.String())
@@ -118,8 +94,7 @@ func TestCORSAllowsConfiguredOriginAndPreflight(t *testing.T) {
 	preflight := httptest.NewRequest(http.MethodOptions, "/api/pieces/", nil)
 	preflight.Header.Set("Origin", testAllowedOrigin)
 	preflight.Header.Set("Access-Control-Request-Method", http.MethodPost)
-	preflightResponse := httptest.NewRecorder()
-	testRouter(&fakeBackend{}, 1024).ServeHTTP(preflightResponse, preflight)
+	preflightResponse := serve(testRouter(&fakeBackend{}, 1024), preflight)
 
 	if preflightResponse.Code != http.StatusNoContent ||
 		preflightResponse.Header().Get("Access-Control-Allow-Origin") != testAllowedOrigin ||
@@ -132,8 +107,7 @@ func TestCORSDoesNotAuthorizeMismatchedOriginPreflight(t *testing.T) {
 	request := httptest.NewRequest(http.MethodOptions, "/api/pieces/", nil)
 	request.Header.Set("Origin", "https://untrusted.example.test")
 	request.Header.Set("Access-Control-Request-Method", http.MethodPost)
-	response := httptest.NewRecorder()
-	testRouter(&fakeBackend{}, 1024).ServeHTTP(response, request)
+	response := serve(testRouter(&fakeBackend{}, 1024), request)
 
 	if response.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want 204", response.Code)

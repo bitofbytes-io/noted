@@ -150,12 +150,6 @@ func shortcutUpload(t *testing.T, token, filename, contentType, content string) 
 	return request
 }
 
-func serve(router http.Handler, request *http.Request) *httptest.ResponseRecorder {
-	response := httptest.NewRecorder()
-	router.ServeHTTP(response, request)
-	return response
-}
-
 func createToken(t *testing.T, router http.Handler) string {
 	t.Helper()
 	response := serve(router, httptest.NewRequest(http.MethodPost, "/api/account/shortcut-token", nil))
