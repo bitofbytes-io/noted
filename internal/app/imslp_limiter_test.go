@@ -113,17 +113,21 @@ func TestIMSLPSearchRefundsOutboundTokenWhenSlotWaitTimesOut(t *testing.T) {
 	})
 	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		mustSearch(t, s, "slow query")
-		close(done)
 	}()
+	releaseSlow := sync.OnceFunc(func() {
+		close(release)
+		<-done
+	})
+	t.Cleanup(releaseSlow)
 	<-started
 	// The only slot is busy: this caller times out waiting for it, before it
 	// reserves a token, so the second token stays unused.
 	if result := mustSearch(t, s, "waiting"); result.Status != IMSLPStatusUnavailable {
 		t.Fatalf("slot wait: %+v", result)
 	}
-	close(release)
-	<-done
+	releaseSlow()
 	// The fake clock has not moved, so this only passes if the timed-out caller
 	// left its token unused.
 	if result := mustSearch(t, s, "next"); result.Status != IMSLPStatusReady {
