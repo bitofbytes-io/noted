@@ -202,6 +202,24 @@ describe('LibraryComponent status and filter', () => {
     fixture.destroy();
   });
 
+  it('keeps a favorite saved while a status change fails', async () => {
+    const { fixture, api, root, render } = await setup('all', [row('a', 'playing')]);
+    const status = new Subject<TestPiece>();
+    api.updatePiece.mockReturnValueOnce(status);
+    const select = root.querySelector('.row-status select') as HTMLSelectElement;
+    select.value = 'learning';
+    select.dispatchEvent(new Event('change'));
+    await render();
+
+    (root.querySelector('[aria-label="Add to favorites"]') as HTMLButtonElement).click();
+    await render();
+    status.error(new Error('offline'));
+    await render();
+    expect(root.querySelector('.notice')?.textContent).toContain('Offline.');
+    expect(root.querySelector('[aria-label="Remove from favorites"]')).not.toBeNull();
+    fixture.destroy();
+  });
+
   it('says when the default view is empty only because everything is shelved', async () => {
     const { fixture, root } = await setup('current', [row('a', 'shelved')]);
     expect(root.querySelector('.empty-state h2')?.textContent).toBe(
