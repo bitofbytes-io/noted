@@ -128,11 +128,15 @@ func TestIMSLPOverlappingSlotTimeoutsKeepOutboundBudget(t *testing.T) {
 		}
 		// The first caller holds the only slot and the only token. Two callers
 		// wait for the slot together and time out before reserving a token.
+		start := time.Now()
 		var waiters sync.WaitGroup
 		for range 2 {
 			waiters.Go(func() {
 				if _, ok := s.acquireOutbound(); ok {
 					t.Error("caller acquired the held slot")
+				}
+				if waited := time.Since(start); waited != s.cfg.OutboundMaxWait {
+					t.Errorf("caller waited %v for the held slot, want %v", waited, s.cfg.OutboundMaxWait)
 				}
 			})
 		}
