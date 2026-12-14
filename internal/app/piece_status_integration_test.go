@@ -11,8 +11,8 @@ import (
 
 func TestIntegrationPieceStatusAndLibraryFilter(t *testing.T) {
 	ctx, pool, service := librarySetup(t)
-	owner := developmentUser(t, ctx, pool, "status-owner@example.test")
-	other := developmentUser(t, ctx, pool, "status-other@example.test")
+	owner := developmentUser(t, ctx, pool)
+	other := developmentUser(t, ctx, pool)
 
 	playing, err := service.CreatePiece(ctx, owner.ID, app.PieceInput{Title: "Arabesque", Composer: "Debussy"})
 	if err != nil || playing.Status != app.StatusPlaying {

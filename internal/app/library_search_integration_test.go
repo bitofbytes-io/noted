@@ -2,19 +2,17 @@ package app_test
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
 	"slices"
 	"testing"
 
 	"github.com/bitofbytes-io/noted/internal/app"
-	"github.com/google/uuid"
 )
 
 func TestIntegrationLibrarySearch(t *testing.T) {
 	ctx, pool, service := librarySetup(t)
-	owner := developmentUser(t, ctx, pool, "search-owner@example.test")
-	other := developmentUser(t, ctx, pool, "search-other@example.test")
+	owner := developmentUser(t, ctx, pool)
+	other := developmentUser(t, ctx, pool)
 
 	create := func(userID string, input app.PieceInput) app.Piece {
 		t.Helper()
@@ -135,7 +133,7 @@ func TestIntegrationLibrarySearch(t *testing.T) {
 // search spec (web/src/app/core/search.spec.ts).
 func TestIntegrationLibrarySearchSpellings(t *testing.T) {
 	ctx, pool, service := librarySetup(t)
-	owner := developmentUser(t, ctx, pool, fmt.Sprintf("search-spellings-%s@example.test", uuid.NewString()))
+	owner := developmentUser(t, ctx, pool)
 
 	// The owner holds one piece at a time, so a query finds just it or nothing.
 	// search reports how many pieces came back and whether one was the piece.

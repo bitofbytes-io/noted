@@ -10,8 +10,8 @@ import (
 
 func TestIntegrationContinuePiece(t *testing.T) {
 	ctx, pool, service := librarySetup(t)
-	owner := developmentUser(t, ctx, pool, "continue-owner@example.test")
-	other := developmentUser(t, ctx, pool, "continue-other@example.test")
+	owner := developmentUser(t, ctx, pool)
+	other := developmentUser(t, ctx, pool)
 
 	continued := func(userID string) string {
 		t.Helper()
