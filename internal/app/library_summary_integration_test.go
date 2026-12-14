@@ -11,8 +11,8 @@ import (
 
 func TestIntegrationLibrarySummaries(t *testing.T) {
 	ctx, pool, service := librarySetup(t)
-	owner := developmentUser(t, ctx, pool, "summary-owner@example.test")
-	other := developmentUser(t, ctx, pool, "summary-other@example.test")
+	owner := developmentUser(t, ctx, pool)
+	other := developmentUser(t, ctx, pool)
 
 	shelved := app.StatusShelved
 	humoresque, err := service.CreatePiece(ctx, owner.ID, app.PieceInput{

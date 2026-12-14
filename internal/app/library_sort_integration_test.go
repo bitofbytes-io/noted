@@ -11,8 +11,8 @@ import (
 
 func TestIntegrationLibrarySorts(t *testing.T) {
 	ctx, pool, service := librarySetup(t)
-	owner := developmentUser(t, ctx, pool, "sort-owner@example.test")
-	other := developmentUser(t, ctx, pool, "sort-other@example.test")
+	owner := developmentUser(t, ctx, pool)
+	other := developmentUser(t, ctx, pool)
 
 	checksum := strings.Repeat("a", 64)
 	// Added a minute apart in this order, so Recently added lists them in reverse.

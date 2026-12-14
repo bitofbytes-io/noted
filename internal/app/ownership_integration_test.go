@@ -13,11 +13,11 @@ import (
 
 func TestIntegrationUserOwnership(t *testing.T) {
 	ctx, pool, service := librarySetup(t)
-	userA := developmentUser(t, ctx, pool, "owner-a@example.test")
-	userB := developmentUser(t, ctx, pool, "owner-b@example.test")
-	googleAuth := auth.NewService(pool, []string{"owner-a@example.test"}, time.Hour)
+	userA := developmentUser(t, ctx, pool)
+	userB := developmentUser(t, ctx, pool)
+	googleAuth := auth.NewService(pool, []string{userA.Email}, time.Hour)
 	googleUser, err := googleAuth.AuthenticateGoogle(ctx, auth.GoogleIdentity{
-		Subject: "google-owner-a", Email: "OWNER-A@example.test",
+		Subject: "google-" + userA.ID, Email: strings.ToUpper(userA.Email),
 		DisplayName: "Owner A", Verified: true,
 	})
 	if err != nil || googleUser.ID != userA.ID {
@@ -52,7 +52,7 @@ func TestIntegrationUserOwnership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	authWithoutUserA := auth.NewService(pool, []string{"owner-b@example.test"}, time.Hour)
+	authWithoutUserA := auth.NewService(pool, []string{userB.Email}, time.Hour)
 	if _, _, err := authWithoutUserA.ResolveSession(ctx, token); !errors.Is(err, auth.ErrNotAuthenticated) {
 		t.Fatalf("removed allow-list user resolved with error %v", err)
 	}
