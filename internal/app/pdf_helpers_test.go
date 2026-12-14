@@ -3,8 +3,18 @@ package app
 import (
 	"bytes"
 	"context"
+	"os"
 	"testing"
 )
+
+func ExercisePDF(t *testing.T) []byte {
+	t.Helper()
+	pdf, err := os.ReadFile("../../testdata/fixtures/noted-exercise.pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pdf
+}
 
 // preparePDF gives a piece a new PDF the way Prepare does: a draft for the
 // piece whose pages all come from data, saved with data as the output.

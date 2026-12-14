@@ -7,55 +7,24 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"os"
 	"sort"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/bitofbytes-io/noted/internal/assets"
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func exportIntegrationSetup(t *testing.T) (context.Context, *Service, string, string) {
 	t.Helper()
-	dsn := os.Getenv("NOTED_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("NOTED_TEST_DATABASE_URL is not set")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	t.Cleanup(cancel)
-	cfg, err := pgxpool.ParseConfig(dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg.MaxConns = 2
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	store, err := assets.NewLocalStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	owner, other := uuid.NewString(), uuid.NewString()
-	for _, id := range []string{owner, other} {
-		if _, err := pool.Exec(ctx, `INSERT INTO users(id,email,display_name,auth_provider) VALUES($1,$2,'Export tester','development')`, id, id+"@example.test"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	t.Cleanup(func() {
-		for _, query := range []string{`DELETE FROM import_drafts WHERE user_id=ANY($1::uuid[])`, `DELETE FROM pieces WHERE user_id=ANY($1::uuid[])`, `DELETE FROM users WHERE id=ANY($1::uuid[])`} {
-			if _, err := pool.Exec(context.Background(), query, []string{owner, other}); err != nil {
-				t.Error(err)
-			}
-		}
-	})
-	return ctx, NewService(pool, store), owner, other
+	ctx, pool := IntegrationPool(t, 60*time.Second, 2)
+	s := IntegrationService(t, pool)
+	owner := integrationOwner(t, ctx, pool)
+	other := integrationOwner(t, ctx, pool)
+	return ctx, s, owner, other
 }
+
 func exportIntegrationPDF(t *testing.T, ctx context.Context, s *Service, owner string, data []byte) (Piece, assets.Object) {
 	t.Helper()
 	piece, err := s.CreatePiece(ctx, owner, PieceInput{Title: "Private score", Opus: "Op. 10", MusicKey: "C♯ minor", Aliases: "Other title", SourceURL: "https://example.test/source", ListeningURL: "https://example.test/listen", Notes: "=private note", Favorite: true})

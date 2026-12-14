@@ -2,49 +2,17 @@ package app_test
 
 import (
 	"bytes"
-	"context"
 	"errors"
-	"os"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/bitofbytes-io/noted/internal/app"
-	"github.com/bitofbytes-io/noted/internal/assets"
-	"github.com/bitofbytes-io/noted/internal/auth"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestIntegrationPieceStatusAndLibraryFilter(t *testing.T) {
-	databaseURL := os.Getenv("NOTED_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("NOTED_TEST_DATABASE_URL is not set")
-	}
-	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	store, err := assets.NewLocalStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	service := app.NewService(pool, store)
-	authService := auth.NewService(pool, nil, time.Hour)
-	owner, err := authService.EnsureDevelopmentUser(ctx, "status-owner@example.test")
-	if err != nil {
-		t.Fatal(err)
-	}
-	other, err := authService.EnsureDevelopmentUser(ctx, "status-other@example.test")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if _, err := pool.Exec(ctx, `DELETE FROM users WHERE id = ANY($1::uuid[])`, []string{owner.ID, other.ID}); err != nil {
-			t.Error(err)
-		}
-	}()
+	ctx, pool, service := librarySetup(t)
+	owner := developmentUser(t, ctx, pool, "status-owner@example.test")
+	other := developmentUser(t, ctx, pool, "status-other@example.test")
 
 	playing, err := service.CreatePiece(ctx, owner.ID, app.PieceInput{Title: "Arabesque", Composer: "Debussy"})
 	if err != nil || playing.Status != app.StatusPlaying {
@@ -114,10 +82,7 @@ func TestIntegrationPieceStatusAndLibraryFilter(t *testing.T) {
 	}
 
 	// Finalizing a draft replaces the PDF and metadata but keeps the status.
-	fixture, err := os.ReadFile("../../testdata/fixtures/noted-exercise.pdf")
-	if err != nil {
-		t.Fatal(err)
-	}
+	fixture := app.ExercisePDF(t)
 	draft, err := service.CreateImport(ctx, owner.ID, app.CreateImport{PieceID: shelved.ID})
 	if err != nil {
 		t.Fatal(err)

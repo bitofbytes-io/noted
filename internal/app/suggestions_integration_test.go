@@ -3,46 +3,17 @@ package app
 import (
 	"context"
 	"errors"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestIntegrationSuggestions(t *testing.T) {
-	dsn := os.Getenv("NOTED_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("NOTED_TEST_DATABASE_URL is not set")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
-	defer cancel()
-	config, err := pgxpool.ParseConfig(dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	config.MaxConns = 1
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-	owner, other := uuid.NewString(), uuid.NewString()
-	for _, id := range []string{owner, other} {
-		if _, err := pool.Exec(ctx, `INSERT INTO users(id,email,display_name,auth_provider) VALUES($1,$2,'Suggestion tester','development')`, id, id+"@example.test"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	defer func() {
-		for _, q := range []string{`DELETE FROM pieces WHERE user_id=ANY($1::uuid[])`, `DELETE FROM users WHERE id=ANY($1::uuid[])`} {
-			if _, err := pool.Exec(context.Background(), q, []string{owner, other}); err != nil {
-				t.Error(err)
-			}
-		}
-	}()
+	ctx, pool := IntegrationPool(t, 40*time.Second, 1)
+	owner := integrationOwner(t, ctx, pool)
+	other := integrationOwner(t, ctx, pool)
 	service := NewService(pool, nil)
 	service.suggestions = newUserLimiter(1000, 1000, time.Minute, time.Now)
 	create := func(user, title, composer, status string, favorite bool) Piece {
@@ -178,7 +149,7 @@ func TestIntegrationSuggestions(t *testing.T) {
 		t.Fatal("cancellation ignored", err)
 	}
 	assertSettings()
-	lockConn, err := pgx.Connect(ctx, dsn)
+	lockConn, err := pgx.ConnectConfig(ctx, pool.Config().ConnConfig)
 	if err != nil {
 		t.Fatal(err)
 	}

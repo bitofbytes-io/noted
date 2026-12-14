@@ -6,55 +6,17 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"os"
 	"sort"
 	"testing"
 	"time"
-
-	"github.com/bitofbytes-io/noted/internal/assets"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestIntegrationDuplicateFinalize(t *testing.T) {
-	dsn := os.Getenv("NOTED_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("NOTED_TEST_DATABASE_URL is not set")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-	store, err := assets.NewLocalStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	service := NewService(pool, store)
-	owner, other := uuid.NewString(), uuid.NewString()
-	for _, id := range []string{owner, other} {
-		if _, err := pool.Exec(ctx, `INSERT INTO users(id,email,display_name,auth_provider)
-			VALUES($1,$2,'Duplicate tester','development')`, id, id+"@example.test"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	defer func() {
-		for _, query := range []string{
-			`DELETE FROM import_drafts WHERE user_id=ANY($1::uuid[])`,
-			`DELETE FROM pieces WHERE user_id=ANY($1::uuid[])`,
-			`DELETE FROM users WHERE id=ANY($1::uuid[])`,
-		} {
-			if _, err := pool.Exec(context.Background(), query, []string{owner, other}); err != nil {
-				t.Error(err)
-			}
-		}
-	}()
-	pdf, err := os.ReadFile("../../testdata/fixtures/noted-exercise.pdf")
-	if err != nil {
-		t.Fatal(err)
-	}
+	ctx, pool := IntegrationPool(t, 30*time.Second, 0)
+	service := IntegrationService(t, pool)
+	owner := integrationOwner(t, ctx, pool)
+	other := integrationOwner(t, ctx, pool)
+	pdf := ExercisePDF(t)
 	newDraft := func(user, title string) ImportDraft {
 		t.Helper()
 		d, err := service.CreateImport(ctx, user, CreateImport{})
@@ -193,7 +155,7 @@ func TestIntegrationDuplicateFinalize(t *testing.T) {
 
 	failedDraft := newDraft(owner, "Interrupted duplicate")
 	failedCtx, stop := context.WithCancel(ctx)
-	interrupted := NewService(pool, &cancelAfterSaveStore{Store: store, cancel: stop})
+	interrupted := NewService(pool, &cancelAfterSaveStore{Store: service.store, cancel: stop})
 	failed, err := interrupted.FinalizeImport(failedCtx, owner, failedDraft.ID, failedDraft.Revision, bytes.NewReader(pdf))
 	stop()
 	if err == nil || failed.ID != "" || failed.DuplicateOf != nil {

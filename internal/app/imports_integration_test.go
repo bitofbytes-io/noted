@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/google/uuid"
 	"io"
 	"math"
 	"os"
@@ -13,212 +12,176 @@ import (
 	"time"
 
 	"github.com/bitofbytes-io/noted/internal/assets"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestIntegrationImports(t *testing.T) {
-	url := os.Getenv("NOTED_TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("NOTED_TEST_DATABASE_URL is not set")
-	}
-	ctx, cancelTest := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancelTest()
-	config, err := pgxpool.ParseConfig(url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	config.MaxConns = 1
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-	store, err := assets.NewLocalStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := NewService(pool, store)
-	owner := User{ID: uuid.NewString()}
-	other := User{ID: uuid.NewString()}
-	for i, u := range []User{owner, other} {
-		if _, err = pool.Exec(ctx, `INSERT INTO users(id,email,display_name,auth_provider) VALUES($1,$2,'Intake tester','development')`, u.ID, fmt.Sprintf("intake-%d-%s@example.test", i, u.ID)); err != nil {
+	ctx, pool := IntegrationPool(t, 20*time.Second, 1)
+	s := IntegrationService(t, pool)
+	owner := integrationOwner(t, ctx, pool)
+	other := integrationOwner(t, ctx, pool)
+	pdf := ExercisePDF(t)
+	newDraft := func(input CreateImport) ImportDraft {
+		t.Helper()
+		d, err := s.CreateImport(ctx, owner, input)
+		if err != nil {
 			t.Fatal(err)
 		}
+		return d
 	}
-	defer func() {
-		if _, err := pool.Exec(ctx, `DELETE FROM users WHERE id=ANY($1::uuid[])`, []string{owner.ID, other.ID}); err != nil {
-			t.Error(err)
+	uploadPDF := func(d ImportDraft, filename string) ImportDraft {
+		t.Helper()
+		d, err := s.UploadImportSource(ctx, owner, d.ID, filename, d.Revision, bytes.NewReader(pdf))
+		if err != nil {
+			t.Fatal(err)
 		}
-	}()
-	pdf, err := os.ReadFile("../../testdata/fixtures/noted-exercise.pdf")
-	if err != nil {
-		t.Fatal(err)
+		return d
 	}
-	d, err := s.CreateImport(ctx, owner.ID, CreateImport{})
-	if err != nil {
-		t.Fatal(err)
-	}
+
+	d := newDraft(CreateImport{})
 	autoTitle, autoComposer := "Prelude", "Example, Ada"
 	d.Metadata.Title, d.Metadata.Composer = autoTitle, autoComposer
 	d.IMSLPAutoFill = IMSLPAutoFill{Title: &autoTitle, Composer: &autoComposer}
-	if _, err = s.UpdateImport(ctx, owner.ID, d.ID, UpdateImport{
+	if _, err := s.UpdateImport(ctx, owner, d.ID, UpdateImport{
 		Revision: d.Revision, Metadata: PieceInput{Title: "Different", Composer: autoComposer},
 		IMSLPAutoFill: d.IMSLPAutoFill, Manifest: d.Manifest,
 	}); err == nil {
 		t.Fatal("stale IMSLP title ownership was accepted")
 	}
-	d, err = s.UpdateImport(ctx, owner.ID, d.ID, UpdateImport{
+	d, err := s.UpdateImport(ctx, owner, d.ID, UpdateImport{
 		Revision: d.Revision, Metadata: d.Metadata, IMSLPAutoFill: d.IMSLPAutoFill, Manifest: d.Manifest,
 	})
 	if err != nil || d.IMSLPAutoFill.Title == nil || *d.IMSLPAutoFill.Title != autoTitle {
 		t.Fatalf("draft autofill was not persisted: %+v %v", d.IMSLPAutoFill, err)
 	}
-	manualDraft, err := s.CreateImport(ctx, owner.ID, CreateImport{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	manualDraft := newDraft(CreateImport{})
 	manualDraft.Metadata.Title = "My printed edition"
 	manualDraft.IMSLPAutoFill = IMSLPAutoFill{TitleEdited: true, ComposerEdited: true}
-	manualDraft, err = s.UpdateImport(ctx, owner.ID, manualDraft.ID, UpdateImport{
+	manualDraft, err = s.UpdateImport(ctx, owner, manualDraft.ID, UpdateImport{
 		Revision: manualDraft.Revision, Metadata: manualDraft.Metadata,
 		IMSLPAutoFill: manualDraft.IMSLPAutoFill, Manifest: manualDraft.Manifest,
 	})
 	if err != nil || !manualDraft.IMSLPAutoFill.TitleEdited || !manualDraft.IMSLPAutoFill.ComposerEdited {
 		t.Fatalf("manual metadata ownership was not persisted: %+v %v", manualDraft.IMSLPAutoFill, err)
 	}
-	if err = s.DeleteImport(ctx, owner.ID, manualDraft.ID); err != nil {
+	if err = s.DeleteImport(ctx, owner, manualDraft.ID); err != nil {
 		t.Fatal(err)
 	}
-	emptyTitleDraft, err := s.CreateImport(ctx, owner.ID, CreateImport{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	emptyTitleDraft := newDraft(CreateImport{})
 	emptyTitle := ""
 	emptyTitleDraft.Metadata.SourceURL = "https://imslp.org/wiki/(Composer,_Name)"
 	emptyTitleDraft.IMSLPAutoFill.Title = &emptyTitle
-	emptyTitleDraft, err = s.UpdateImport(ctx, owner.ID, emptyTitleDraft.ID, UpdateImport{
+	emptyTitleDraft, err = s.UpdateImport(ctx, owner, emptyTitleDraft.ID, UpdateImport{
 		Revision: emptyTitleDraft.Revision, Metadata: emptyTitleDraft.Metadata,
 		IMSLPAutoFill: emptyTitleDraft.IMSLPAutoFill, Manifest: emptyTitleDraft.Manifest,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	emptyTitleDraft, err = s.UploadImportSource(ctx, owner.ID, emptyTitleDraft.ID, "from-book.pdf", emptyTitleDraft.Revision, bytes.NewReader(pdf))
-	if err != nil || emptyTitleDraft.Metadata.Title != "from-book" || emptyTitleDraft.IMSLPAutoFill.Title == nil ||
+	emptyTitleDraft = uploadPDF(emptyTitleDraft, "from-book.pdf")
+	if emptyTitleDraft.Metadata.Title != "from-book" || emptyTitleDraft.IMSLPAutoFill.Title == nil ||
 		*emptyTitleDraft.IMSLPAutoFill.Title != "from-book" {
-		t.Fatalf("filename fallback lost title ownership: %+v %v", emptyTitleDraft, err)
+		t.Fatalf("filename fallback lost title ownership: %+v", emptyTitleDraft)
 	}
 	selectedTitle := "Nocturne"
 	emptyTitleDraft.Metadata.Title = selectedTitle
 	emptyTitleDraft.Metadata.SourceURL = "https://imslp.org/wiki/Nocturne_(Sample,_Bea)"
 	emptyTitleDraft.IMSLPAutoFill.Title = &selectedTitle
-	if _, err = s.UpdateImport(ctx, owner.ID, emptyTitleDraft.ID, UpdateImport{
+	if _, err = s.UpdateImport(ctx, owner, emptyTitleDraft.ID, UpdateImport{
 		Revision: emptyTitleDraft.Revision, Metadata: emptyTitleDraft.Metadata,
 		IMSLPAutoFill: emptyTitleDraft.IMSLPAutoFill, Manifest: emptyTitleDraft.Manifest,
 	}); err != nil {
 		t.Fatalf("subsequent selected work could not replace filename title: %v", err)
 	}
-	if err = s.DeleteImport(ctx, owner.ID, emptyTitleDraft.ID); err != nil {
+	if err = s.DeleteImport(ctx, owner, emptyTitleDraft.ID); err != nil {
 		t.Fatal(err)
 	}
-	filenameDraft, err := s.CreateImport(ctx, owner.ID, CreateImport{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	filenameDraft, err = s.UploadImportSource(ctx, owner.ID, filenameDraft.ID, "my-book.pdf", filenameDraft.Revision, bytes.NewReader(pdf))
-	if err != nil || filenameDraft.Metadata.Title != "my-book" || filenameDraft.IMSLPAutoFill.Title == nil ||
+	filenameDraft := uploadPDF(newDraft(CreateImport{}), "my-book.pdf")
+	if filenameDraft.Metadata.Title != "my-book" || filenameDraft.IMSLPAutoFill.Title == nil ||
 		*filenameDraft.IMSLPAutoFill.Title != "my-book" {
-		t.Fatalf("filename fallback did not acquire title ownership: %+v %v", filenameDraft, err)
+		t.Fatalf("filename fallback did not acquire title ownership: %+v", filenameDraft)
 	}
 	// Unencodable typed input must fail before changing the saved draft.
 	invalidManifest := filenameDraft.Manifest
 	invalidManifest.Pages = append([]PageEdit(nil), invalidManifest.Pages...)
 	invalidManifest.Pages[0].Scale = math.NaN()
-	if _, err := s.UpdateImport(ctx, owner.ID, filenameDraft.ID, UpdateImport{
+	if _, err := s.UpdateImport(ctx, owner, filenameDraft.ID, UpdateImport{
 		Revision: filenameDraft.Revision, Metadata: filenameDraft.Metadata,
 		IMSLPAutoFill: filenameDraft.IMSLPAutoFill, Manifest: invalidManifest,
 	}); err == nil {
 		t.Fatal("unencodable manifest was accepted")
 	}
-	retainedDraft, err := s.GetImport(ctx, owner.ID, filenameDraft.ID)
+	retainedDraft, err := s.GetImport(ctx, owner, filenameDraft.ID)
 	if err != nil || retainedDraft.Revision != filenameDraft.Revision || len(retainedDraft.Manifest.Pages) != len(filenameDraft.Manifest.Pages) || math.IsNaN(retainedDraft.Manifest.Pages[0].Scale) {
 		t.Fatalf("encoding failure changed draft: %+v %v", retainedDraft, err)
 	}
 	filenameDraft.Metadata.Title = selectedTitle
 	filenameDraft.Metadata.SourceURL = "https://imslp.org/wiki/Nocturne_(Sample,_Bea)"
 	filenameDraft.IMSLPAutoFill.Title = &selectedTitle
-	if _, err = s.UpdateImport(ctx, owner.ID, filenameDraft.ID, UpdateImport{
+	if _, err = s.UpdateImport(ctx, owner, filenameDraft.ID, UpdateImport{
 		Revision: filenameDraft.Revision, Metadata: filenameDraft.Metadata,
 		IMSLPAutoFill: filenameDraft.IMSLPAutoFill, Manifest: filenameDraft.Manifest,
 	}); err != nil {
 		t.Fatalf("selected work could not replace filename title: %v", err)
 	}
-	if err = s.DeleteImport(ctx, owner.ID, filenameDraft.ID); err != nil {
+	if err = s.DeleteImport(ctx, owner, filenameDraft.ID); err != nil {
 		t.Fatal(err)
 	}
-	manualBlankDraft, err := s.CreateImport(ctx, owner.ID, CreateImport{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	manualBlankDraft := newDraft(CreateImport{})
 	manualBlankDraft.IMSLPAutoFill.TitleEdited = true
-	manualBlankDraft, err = s.UpdateImport(ctx, owner.ID, manualBlankDraft.ID, UpdateImport{
+	manualBlankDraft, err = s.UpdateImport(ctx, owner, manualBlankDraft.ID, UpdateImport{
 		Revision: manualBlankDraft.Revision, Metadata: manualBlankDraft.Metadata,
 		IMSLPAutoFill: manualBlankDraft.IMSLPAutoFill, Manifest: manualBlankDraft.Manifest,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	manualBlankDraft, err = s.UploadImportSource(ctx, owner.ID, manualBlankDraft.ID, "do-not-fill.pdf", manualBlankDraft.Revision, bytes.NewReader(pdf))
-	if err != nil || manualBlankDraft.Metadata.Title != "" || manualBlankDraft.IMSLPAutoFill.Title != nil {
-		t.Fatalf("manual blank title was overwritten by filename: %+v %v", manualBlankDraft, err)
+	manualBlankDraft = uploadPDF(manualBlankDraft, "do-not-fill.pdf")
+	if manualBlankDraft.Metadata.Title != "" || manualBlankDraft.IMSLPAutoFill.Title != nil {
+		t.Fatalf("manual blank title was overwritten by filename: %+v", manualBlankDraft)
 	}
-	if err = s.DeleteImport(ctx, owner.ID, manualBlankDraft.ID); err != nil {
+	if err = s.DeleteImport(ctx, owner, manualBlankDraft.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.GetImport(ctx, other.ID, d.ID); !errors.Is(err, ErrNotFound) {
+	if _, err = s.GetImport(ctx, other, d.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("foreign draft: %v", err)
 	}
-	d, err = s.UploadImportSource(ctx, owner.ID, d.ID, "score.pdf", d.Revision, bytes.NewReader(pdf))
-	if err != nil {
-		t.Fatal(err)
-	}
+	d = uploadPDF(d, "score.pdf")
 	if d.IMSLPAutoFill.Composer == nil || *d.IMSLPAutoFill.Composer != autoComposer {
 		t.Fatalf("upload lost draft autofill: %+v", d.IMSLPAutoFill)
 	}
 	if len(d.Manifest.Pages) != 2 || d.Sources[0].PageCount != 2 {
 		t.Fatalf("actual count %+v", d)
 	}
-	if _, _, err = s.ImportSource(ctx, other.ID, d.ID, d.Sources[0].ID); !errors.Is(err, ErrNotFound) {
+	if _, _, err = s.ImportSource(ctx, other, d.ID, d.Sources[0].ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("foreign source: %v", err)
 	}
-	if _, err = s.UpdateImport(ctx, other.ID, d.ID, UpdateImport{Revision: d.Revision, Manifest: d.Manifest}); !errors.Is(err, ErrNotFound) {
+	if _, err = s.UpdateImport(ctx, other, d.ID, UpdateImport{Revision: d.Revision, Manifest: d.Manifest}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("foreign patch: %v", err)
 	}
-	if _, err = s.UploadImportSource(ctx, other.ID, d.ID, "score.pdf", d.Revision, bytes.NewReader(pdf)); !errors.Is(err, ErrNotFound) {
+	if _, err = s.UploadImportSource(ctx, other, d.ID, "score.pdf", d.Revision, bytes.NewReader(pdf)); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("foreign upload: %v", err)
 	}
-	if _, err = s.FinalizeImport(ctx, other.ID, d.ID, d.Revision, bytes.NewReader(pdf)); !errors.Is(err, ErrNotFound) {
+	if _, err = s.FinalizeImport(ctx, other, d.ID, d.Revision, bytes.NewReader(pdf)); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("foreign finalize: %v", err)
 	}
-	if err = s.DeleteImport(ctx, other.ID, d.ID); !errors.Is(err, ErrNotFound) {
+	if err = s.DeleteImport(ctx, other, d.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("foreign delete: %v", err)
 	}
-	if _, err = s.UpdateImport(ctx, owner.ID, d.ID, UpdateImport{Revision: d.Revision - 1, Manifest: d.Manifest}); !errors.Is(err, ErrConflict) {
+	if _, err = s.UpdateImport(ctx, owner, d.ID, UpdateImport{Revision: d.Revision - 1, Manifest: d.Manifest}); !errors.Is(err, ErrConflict) {
 		t.Fatalf("stale patch: %v", err)
 	}
-	piece, err := s.FinalizeImport(ctx, owner.ID, d.ID, d.Revision, bytes.NewReader(pdf))
+	piece, err := s.FinalizeImport(ctx, owner, d.ID, d.Revision, bytes.NewReader(pdf))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if piece.Title != autoTitle || piece.Composer != autoComposer {
 		t.Fatalf("final piece metadata changed: %+v", piece)
 	}
-	retry, err := s.FinalizeImport(ctx, owner.ID, d.ID, d.Revision, bytes.NewReader(nil))
+	retry, err := s.FinalizeImport(ctx, owner, d.ID, d.Revision, bytes.NewReader(nil))
 	if err != nil || retry.ID != piece.ID {
 		t.Fatalf("finalize retry: %v %+v", err, retry)
 	}
-	_, reader, err := s.PDFSource(ctx, owner.ID, piece.ID)
+	_, reader, err := s.PDFSource(ctx, owner, piece.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,40 +196,31 @@ func TestIntegrationImports(t *testing.T) {
 		t.Fatal("no-op changed PDF bytes")
 	}
 	state := ReaderState{PDFChecksumSHA256: piece.PDF.ChecksumSHA256, Mode: "scroll", LastPage: 2, Zoom: 1.5, ScrollPosition: 10, ScrollSpeed: 8, ScrollPaused: true}
-	if _, err = s.PutReaderState(ctx, owner.ID, piece.ID, state); err != nil {
+	if _, err = s.PutReaderState(ctx, owner, piece.ID, state); err != nil {
 		t.Fatal(err)
 	}
-	first, err := s.CreateImport(ctx, owner.ID, CreateImport{PieceID: piece.ID})
-	if err != nil {
+	first := newDraft(CreateImport{PieceID: piece.ID})
+	second := newDraft(CreateImport{PieceID: piece.ID})
+	if _, err = s.FinalizeImport(ctx, owner, first.ID, first.Revision, bytes.NewReader(pdf)); err != nil {
 		t.Fatal(err)
 	}
-	second, err := s.CreateImport(ctx, owner.ID, CreateImport{PieceID: piece.ID})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = s.FinalizeImport(ctx, owner.ID, first.ID, first.Revision, bytes.NewReader(pdf)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = s.FinalizeImport(ctx, owner.ID, second.ID, second.Revision, bytes.NewReader(pdf)); !errors.Is(err, ErrPieceChanged) {
+	if _, err = s.FinalizeImport(ctx, owner, second.ID, second.Revision, bytes.NewReader(pdf)); !errors.Is(err, ErrPieceChanged) {
 		t.Fatalf("stale piece publish: %v", err)
 	}
 	// Metadata edited elsewhere (favorite, title) must not block a draft, and the
 	// draft publishes only the metadata it changed.
-	metadataDraft, err := s.CreateImport(ctx, owner.ID, CreateImport{PieceID: piece.ID})
-	if err != nil {
-		t.Fatal(err)
-	}
+	metadataDraft := newDraft(CreateImport{PieceID: piece.ID})
 	// Aliases are set from the library only, like the status.
 	withAliases := metadataDraft.Metadata
 	withAliases.Aliases = "Draft alias"
-	if _, err = s.UpdateImport(ctx, owner.ID, metadataDraft.ID, UpdateImport{
+	if _, err = s.UpdateImport(ctx, owner, metadataDraft.ID, UpdateImport{
 		Revision: metadataDraft.Revision, Metadata: withAliases,
 		IMSLPAutoFill: metadataDraft.IMSLPAutoFill, Manifest: metadataDraft.Manifest,
 	}); err == nil {
 		t.Fatal("expected a draft setting aliases to fail")
 	}
 	metadataDraft.Metadata.Composer = "Draft composer"
-	metadataDraft, err = s.UpdateImport(ctx, owner.ID, metadataDraft.ID, UpdateImport{
+	metadataDraft, err = s.UpdateImport(ctx, owner, metadataDraft.ID, UpdateImport{
 		Revision: metadataDraft.Revision, Metadata: metadataDraft.Metadata,
 		IMSLPAutoFill: metadataDraft.IMSLPAutoFill, Manifest: metadataDraft.Manifest,
 	})
@@ -275,10 +229,10 @@ func TestIntegrationImports(t *testing.T) {
 	}
 	title, favorite, aliases := "Concurrent title", true, "Concurrent alias"
 	opus, musicKey := "Op. 10", "C♯ minor"
-	if _, err = s.UpdatePiece(ctx, owner.ID, piece.ID, PiecePatch{Title: &title, Favorite: &favorite, Aliases: &aliases, Opus: &opus, MusicKey: &musicKey}); err != nil {
+	if _, err = s.UpdatePiece(ctx, owner, piece.ID, PiecePatch{Title: &title, Favorite: &favorite, Aliases: &aliases, Opus: &opus, MusicKey: &musicKey}); err != nil {
 		t.Fatal(err)
 	}
-	current, err := s.FinalizeImport(ctx, owner.ID, metadataDraft.ID, metadataDraft.Revision, bytes.NewReader(pdf))
+	current, err := s.FinalizeImport(ctx, owner, metadataDraft.ID, metadataDraft.Revision, bytes.NewReader(pdf))
 	if err != nil {
 		t.Fatalf("metadata-only change blocked finalize: %v", err)
 	}
@@ -293,21 +247,14 @@ func TestIntegrationImports(t *testing.T) {
 	if want := searchIndex(title, "Draft composer", aliases, current.Notes, opus, musicKey); stored != want {
 		t.Fatalf("search text after finalize = %q, want %q", stored, want)
 	}
-	retained, err := s.GetReaderState(ctx, owner.ID, piece.ID)
+	retained, err := s.GetReaderState(ctx, owner, piece.ID)
 	if err != nil || retained.LastPage != 2 || retained.Zoom != 1.5 {
 		t.Fatalf("no-op reader state %+v %v", retained, err)
 	}
-	if err = s.DeleteImport(ctx, owner.ID, second.ID); err != nil {
+	if err = s.DeleteImport(ctx, owner, second.ID); err != nil {
 		t.Fatal(err)
 	}
-	expired, err := s.CreateImport(ctx, owner.ID, CreateImport{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	expired, err = s.UploadImportSource(ctx, owner.ID, expired.ID, "score.pdf", expired.Revision, bytes.NewReader(pdf))
-	if err != nil {
-		t.Fatal(err)
-	}
+	expired := uploadPDF(newDraft(CreateImport{}), "score.pdf")
 	key := expired.Sources[0].StorageKey
 	_, err = pool.Exec(ctx, `UPDATE import_drafts SET updated_at=now()-interval '8 days' WHERE id=$1`, expired.ID)
 	if err != nil {
@@ -316,10 +263,10 @@ func TestIntegrationImports(t *testing.T) {
 	if err = s.CleanupImports(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.GetImport(ctx, owner.ID, expired.ID); !errors.Is(err, ErrNotFound) {
+	if _, err = s.GetImport(ctx, owner, expired.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expired draft: %v", err)
 	}
-	if r, err := store.Open(ctx, key); err == nil {
+	if r, err := s.store.Open(ctx, key); err == nil {
 		if err := r.Close(); err != nil {
 			t.Error(err)
 		}
@@ -327,26 +274,20 @@ func TestIntegrationImports(t *testing.T) {
 	}
 	// Failed writes must release the sole pool connection before queueing files.
 	for _, finalize := range []bool{false, true} {
-		failedDraft, err := s.CreateImport(ctx, owner.ID, CreateImport{})
-		if err != nil {
-			t.Fatal(err)
-		}
+		failedDraft := newDraft(CreateImport{})
 		if finalize {
-			failedDraft, err = s.UploadImportSource(ctx, owner.ID, failedDraft.ID, "failure.pdf", failedDraft.Revision, bytes.NewReader(pdf))
-			if err != nil {
-				t.Fatal(err)
-			}
+			failedDraft = uploadPDF(failedDraft, "failure.pdf")
 		}
 		operationCtx, cancel := context.WithCancel(ctx)
-		interruptedStore := &cancelAfterSaveStore{Store: store, cancel: cancel}
+		interruptedStore := &cancelAfterSaveStore{Store: s.store, cancel: cancel}
 		interrupted := NewService(pool, interruptedStore)
 		done := make(chan error, 1)
 		go func() {
 			if finalize {
-				_, err := interrupted.FinalizeImport(operationCtx, owner.ID, failedDraft.ID, failedDraft.Revision, bytes.NewReader(pdf))
+				_, err := interrupted.FinalizeImport(operationCtx, owner, failedDraft.ID, failedDraft.Revision, bytes.NewReader(pdf))
 				done <- err
 			} else {
-				_, err := interrupted.UploadImportSource(operationCtx, owner.ID, failedDraft.ID, "failure.pdf", failedDraft.Revision, bytes.NewReader(pdf))
+				_, err := interrupted.UploadImportSource(operationCtx, owner, failedDraft.ID, "failure.pdf", failedDraft.Revision, bytes.NewReader(pdf))
 				done <- err
 			}
 		}()
@@ -363,23 +304,16 @@ func TestIntegrationImports(t *testing.T) {
 			t.Fatalf("failed write not queued: %v %v", queued, err)
 		}
 		cancel()
-		if err := s.DeleteImport(ctx, owner.ID, failedDraft.ID); err != nil {
+		if err := s.DeleteImport(ctx, owner, failedDraft.ID); err != nil {
 			t.Fatal(err)
 		}
 	}
-	retryDraft, err := s.CreateImport(ctx, owner.ID, CreateImport{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	retryDraft, err = s.UploadImportSource(ctx, owner.ID, retryDraft.ID, "retry.pdf", retryDraft.Revision, bytes.NewReader(pdf))
-	if err != nil {
-		t.Fatal(err)
-	}
+	retryDraft := uploadPDF(newDraft(CreateImport{}), "retry.pdf")
 	retryKey := retryDraft.Sources[0].StorageKey
-	if err = s.DeleteImport(ctx, owner.ID, retryDraft.ID); err != nil {
+	if err = s.DeleteImport(ctx, owner, retryDraft.ID); err != nil {
 		t.Fatal(err)
 	}
-	unreliable := NewService(pool, &failingDeleteStore{Store: store, failures: 100})
+	unreliable := NewService(pool, &failingDeleteStore{Store: s.store, failures: 100})
 	if err = unreliable.CleanupImports(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -390,28 +324,25 @@ func TestIntegrationImports(t *testing.T) {
 	if err = s.CleanupImports(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if r, err := store.Open(ctx, retryKey); err == nil {
+	if r, err := s.store.Open(ctx, retryKey); err == nil {
 		if err := r.Close(); err != nil {
 			t.Error(err)
 		}
 		t.Fatal("retried delete still present")
 	}
-	if err = s.DeletePiece(ctx, owner.ID, piece.ID); err != nil {
+	if err = s.DeletePiece(ctx, owner, piece.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err = s.CleanupImports(ctx); err != nil {
 		t.Fatal(err)
 	}
 	var count int
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM import_assets WHERE user_id=$1`, owner.ID).Scan(&count); err != nil || count != 0 {
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM import_assets WHERE user_id=$1`, owner).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("orphan assets: %d %v", count, err)
 	}
 }
 func TestImportValidation(t *testing.T) {
-	pdf, err := os.ReadFile("../../testdata/fixtures/noted-exercise.pdf")
-	if err != nil {
-		t.Fatal(err)
-	}
+	pdf := ExercisePDF(t)
 	mime, count, _, _, err := ValidateImportBytes(pdf)
 	if err != nil || mime != "application/pdf" || count != 2 {
 		t.Fatalf("parser: %s %d %v", mime, count, err)
@@ -453,31 +384,9 @@ func (s *cancelAfterSaveStore) Save(ctx context.Context, r io.Reader) (assets.Ob
 // Freeze finalize while it owns the per-user lock, then start a metadata patch.
 // The patch must read the newly finalized values only after that lock is released.
 func TestIntegrationPiecePatchWaitsForFinalize(t *testing.T) {
-	url := os.Getenv("NOTED_TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("NOTED_TEST_DATABASE_URL is not set")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	pool, err := pgxpool.New(ctx, url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-	store, err := assets.NewLocalStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := NewService(pool, store)
-	owner := uuid.NewString()
-	if _, err = pool.Exec(ctx, `INSERT INTO users(id,email,display_name,auth_provider) VALUES($1,$2,'Patch tester','development')`, owner, owner+"@example.test"); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if _, err := pool.Exec(context.Background(), `DELETE FROM users WHERE id=$1`, owner); err != nil {
-			t.Error(err)
-		}
-	}()
+	ctx, pool := IntegrationPool(t, 15*time.Second, 0)
+	s := IntegrationService(t, pool)
+	owner := integrationOwner(t, ctx, pool)
 	piece, err := s.CreatePiece(ctx, owner, PieceInput{Title: "Before finalize"})
 	if err != nil {
 		t.Fatal(err)
@@ -486,10 +395,7 @@ func TestIntegrationPiecePatchWaitsForFinalize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pdf, err := os.ReadFile("../../testdata/fixtures/noted-exercise.pdf")
-	if err != nil {
-		t.Fatal(err)
-	}
+	pdf := ExercisePDF(t)
 	d, err = s.UploadImportSource(ctx, owner, d.ID, "score.pdf", d.Revision, bytes.NewReader(pdf))
 	if err != nil {
 		t.Fatal(err)
@@ -500,7 +406,7 @@ func TestIntegrationPiecePatchWaitsForFinalize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	block := &blockedImportSave{Store: store, entered: make(chan struct{}), release: make(chan struct{})}
+	block := &blockedImportSave{Store: s.store, entered: make(chan struct{}), release: make(chan struct{})}
 	defer func() {
 		select {
 		case <-block.release:
@@ -572,31 +478,9 @@ func (s *blockedImportSave) Save(ctx context.Context, r io.Reader) (assets.Objec
 // An existing score longer than the preparation limit must be refused rather
 // than opened as a truncated draft that an unchanged save would publish.
 func TestIntegrationPreparationPageLimit(t *testing.T) {
-	url := os.Getenv("NOTED_TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("NOTED_TEST_DATABASE_URL is not set")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	pool, err := pgxpool.New(ctx, url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-	store, err := assets.NewLocalStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := NewService(pool, store)
-	owner := uuid.NewString()
-	if _, err = pool.Exec(ctx, `INSERT INTO users(id,email,display_name,auth_provider) VALUES($1,$2,'Limit tester','development')`, owner, owner+"@example.test"); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if _, err := pool.Exec(context.Background(), `DELETE FROM users WHERE id=$1`, owner); err != nil {
-			t.Error(err)
-		}
-	}()
+	ctx, pool := IntegrationPool(t, 15*time.Second, 0)
+	s := IntegrationService(t, pool)
+	owner := integrationOwner(t, ctx, pool)
 	upload := func(pages int) (Piece, []byte) {
 		t.Helper()
 		piece, err := s.CreatePiece(ctx, owner, PieceInput{Title: fmt.Sprintf("%d pages", pages)})
@@ -609,11 +493,11 @@ func TestIntegrationPreparationPageLimit(t *testing.T) {
 	}
 
 	long, _ := upload(MaxPreparedPages + 1)
-	if _, err = s.CreateImport(ctx, owner, CreateImport{PieceID: long.ID}); !errors.Is(err, ErrTooManyPages) {
+	if _, err := s.CreateImport(ctx, owner, CreateImport{PieceID: long.ID}); !errors.Is(err, ErrTooManyPages) {
 		t.Fatalf("%d-page preparation: %v", MaxPreparedPages+1, err)
 	}
 	var drafts int
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM import_drafts WHERE user_id=$1`, owner).Scan(&drafts); err != nil || drafts != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM import_drafts WHERE user_id=$1`, owner).Scan(&drafts); err != nil || drafts != 0 {
 		t.Fatalf("refused preparation left drafts: %d %v", drafts, err)
 	}
 
@@ -673,38 +557,9 @@ func blankPDF(pages int) []byte {
 // Drafts created before baseMetadata was recorded must not overwrite metadata
 // edited elsewhere, now that metadata edits no longer change content_revision.
 func TestIntegrationLegacyDraftKeepsNewerMetadata(t *testing.T) {
-	url := os.Getenv("NOTED_TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("NOTED_TEST_DATABASE_URL is not set")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	pool, err := pgxpool.New(ctx, url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-	store, err := assets.NewLocalStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := NewService(pool, store)
-	owner := uuid.NewString()
-	if _, err = pool.Exec(ctx, `INSERT INTO users(id,email,display_name,auth_provider) VALUES($1,$2,'Legacy tester','development')`, owner, owner+"@example.test"); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		// Remove references before the user cascade deletes their import assets.
-		if _, err := pool.Exec(context.Background(), `DELETE FROM import_drafts WHERE user_id=$1`, owner); err != nil {
-			t.Error(err)
-		}
-		if _, err := pool.Exec(context.Background(), `DELETE FROM pieces WHERE user_id=$1`, owner); err != nil {
-			t.Error(err)
-		}
-		if _, err := pool.Exec(context.Background(), `DELETE FROM users WHERE id=$1`, owner); err != nil {
-			t.Error(err)
-		}
-	}()
+	ctx, pool := IntegrationPool(t, 15*time.Second, 0)
+	s := IntegrationService(t, pool)
+	owner := integrationOwner(t, ctx, pool)
 	data := blankPDF(2)
 	piece, err := s.CreatePiece(ctx, owner, PieceInput{Title: "Legacy"})
 	if err != nil {
