@@ -11,6 +11,13 @@ export class PageEdits {
 
   constructor(private readonly store: PrepareStore) {}
 
+  resetForDraft() {
+    this.history = [];
+    this.endGesture();
+    this.store.selected.set(0);
+    this.store.selectedIDs.set(new Set());
+  }
+
   /** Page edits are locked while another operation runs or the edge editor is open. */
   private get locked(): boolean {
     return this.store.busy() || this.store.editingEdges;

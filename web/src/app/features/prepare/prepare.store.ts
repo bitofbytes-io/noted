@@ -102,6 +102,7 @@ export class PrepareStore implements OnDestroy, ImslpPanelHost {
         return;
       }
       this.draft.set(d);
+      this.edits.resetForDraft();
       this.sourceMode.set(this.route.snapshot.queryParamMap.get('source') || 'all');
       this.rangeSourceId = d.sources[0]?.id || '';
       this.imslp.link = isIMSLPWorkLink(d.metadata.sourceUrl) ? d.metadata.sourceUrl : '';

@@ -159,6 +159,26 @@ describe('PrepareComponent', () => {
       expect(store.error()).toBe('');
     });
 
+    it('resets page selection and undo history on draft reload', async () => {
+      showPages('a', 'b');
+      store.selected.set(1);
+      store.edits.toggle('b');
+      store.edits.change('angle', 2);
+      api.importDraft.mockReturnValueOnce(
+        of({ ...store.draft()!, manifest: { version: 1, pages: pages('c') } }),
+      );
+
+      await store.load();
+
+      expect(store.page?.id).toBe('c');
+      expect(store.selectedIDs().size).toBe(0);
+      store.edits.change('angle', 3);
+      store.edits.undo();
+      expect(store.page?.angle).toBeUndefined();
+      store.edits.undo();
+      expect(store.draft()!.manifest.pages).toEqual(pages('c'));
+    });
+
     it('prunes checked pages the undone manifest no longer holds', () => {
       showPages('a', 'b');
       store.edits.remember();
