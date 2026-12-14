@@ -314,6 +314,7 @@ describe('PrepareComponent', () => {
     store.edits.rotate();
     await choose();
     expect(pages().map((page) => page.id)).toEqual(['page-a', 'page-b']);
+    expect(store.selected()).toBe(1);
 
     uploadImport.mockImplementation(uploaded(pdf('c'), { id: 'page-c', sourceId: 'c', page: 0 }));
     store.selected.set(0);
