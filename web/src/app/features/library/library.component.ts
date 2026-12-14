@@ -16,7 +16,6 @@ import { ApiService, errorMessage } from '../../core/api.service';
 import { clearLibraryParams } from '../../core/library-address';
 import {
   LIBRARY_SORTS,
-  LibraryFilter,
   LibrarySort,
   ImportDraft,
   MAX_PREPARED_PAGES,
@@ -110,17 +109,8 @@ export class LibraryComponent {
     return this.store.load();
   }
 
-  chooseFilter(filter: LibraryFilter): Promise<void> {
-    return this.store.chooseFilter(filter);
-  }
-
   chooseSort(sort: LibrarySort): Promise<void> {
     return this.store.chooseSort(sort);
-  }
-
-  /** The page asks the account dialog to create or replace the shortcut token. */
-  createShortcut(): Promise<void> {
-    return this.accountPanel()?.createShortcut() ?? Promise.resolve();
   }
 
   protected openAccount(): void {

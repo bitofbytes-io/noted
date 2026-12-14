@@ -49,6 +49,10 @@ describe('ChoiceMenuComponent', () => {
     await fixture.whenStable();
     const menu = document.getElementById(button().getAttribute('aria-controls')!);
     expect(menu?.getAttribute('aria-label')).toBe('Size');
+    expect(button().getAttribute('aria-expanded')).toBe('true');
+    expect(items()[1].getAttribute('aria-checked')).toBe('true');
+    expect(items()[1].querySelector('svg')).not.toBeNull();
+    await vi.waitFor(() => expect(document.activeElement).toBe(items()[1]));
     const words = (item: HTMLElement) =>
       [...item.querySelectorAll('.menu-option > *')].map((part) => part.textContent?.trim());
     expect(items().map(words)).toEqual([['Small'], ['Medium', 'the usual'], ['Large']]);

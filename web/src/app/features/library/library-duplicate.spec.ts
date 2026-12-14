@@ -1,68 +1,23 @@
-import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { of } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
-import { ApiService } from '../../core/api.service';
-import { Piece } from '../../core/models';
-import { LibraryComponent } from './library.component';
-import { summaryOf } from './library.utils';
+import { describe, expect, it } from 'vitest';
+import { libraryFixture, testPiece } from './library-testing';
 
 describe('Library duplicate title warning', () => {
   it('updates on actual typing, excludes self and remains advisory across filters', async () => {
-    const edited: Piece = {
-      id: 'edited',
-      title: 'Nocturne',
-      composer: '',
-      favorite: false,
-      status: 'playing',
-      sourceUrl: '',
-      listeningUrl: '',
-      notes: '',
-      aliases: '',
-      opus: '',
-      musicKey: '',
-      createdAt: '2026-10-20T00:00:00Z',
-      updatedAt: '2026-10-20T00:00:00Z',
-      lastPlayedAt: null,
-      pdf: null,
-    };
-    const existing: Piece = { ...edited, id: 'existing', title: 'Prélude', status: 'shelved' };
-    const api = {
-      session: vi.fn(() => of({ authenticated: true, authMode: 'development', development: true })),
-      imports: vi.fn(() => of([])),
-      preferences: vi.fn(() => of({ libraryFilter: 'current', librarySort: 'title' })),
-      pieceSummaries: vi.fn(() => of([summaryOf(edited), summaryOf(existing)])),
-      continuePiece: vi.fn(() => of(null)),
-      piece: vi.fn(() => of(edited)),
-      updatePiece: vi.fn((id: string, input: object) => of({ ...edited, ...input, id })),
-    };
-    await TestBed.configureTestingModule({
-      imports: [LibraryComponent],
-      providers: [
-        provideRouter([]),
-        {
-          provide: ActivatedRoute,
-          useValue: { snapshot: { queryParamMap: convertToParamMap({}) } },
-        },
-        { provide: ApiService, useValue: api },
+    const { api, root, render } = await libraryFixture({
+      rows: [
+        testPiece({ id: 'edited', title: 'Nocturne' }),
+        testPiece({ id: 'existing', title: 'Prélude', status: 'shelved' }),
       ],
-    }).compileComponents();
-    const fixture = TestBed.createComponent(LibraryComponent);
-    fixture.detectChanges();
-    await fixture.whenStable();
-    const dialog = fixture.nativeElement.querySelector('dialog') as HTMLDialogElement;
-    dialog.showModal = vi.fn();
-    dialog.close = vi.fn();
-    await fixture.componentInstance.openEdit(summaryOf(edited));
-    fixture.detectChanges();
+    });
+    root.querySelector<HTMLButtonElement>('[aria-label="Edit details"]')!.click();
+    await render();
+    const dialog = root.querySelector('dialog.editor')!;
     const input = dialog.querySelector('input[name="title"]') as HTMLInputElement;
     const warning = () => dialog.querySelector('#duplicate-title-warning');
     const type = async (title: string) => {
       input.value = title;
       input.dispatchEvent(new Event('input', { bubbles: true }));
-      fixture.detectChanges();
-      await fixture.whenStable();
-      fixture.detectChanges();
+      await render();
     };
     expect(warning()).toBeNull();
     await type('  PRELUDE  ');
@@ -81,11 +36,10 @@ describe('Library duplicate title warning', () => {
     expect(warning()).not.toBeNull();
     expect(api.pieceSummaries).toHaveBeenCalledOnce();
     (dialog.querySelector('button[type="submit"]') as HTMLButtonElement).click();
-    await fixture.whenStable();
+    await render();
     expect(api.updatePiece).toHaveBeenCalledWith(
       'edited',
       expect.objectContaining({ title: 'Prélude' }),
     );
-    fixture.destroy();
   });
 });
