@@ -81,24 +81,8 @@ export class PreparedPageCache {
     private readonly maxBytes = DEFAULT_MAX_BYTES,
   ) {}
 
-  get size(): number {
-    return this.entries.size;
-  }
-
-  get bytes(): number {
-    return this.totalBytes;
-  }
-
   has(key: string): boolean {
     return this.entries.has(key);
-  }
-
-  get(key: string): ArrayBuffer | undefined {
-    const value = this.entries.get(key);
-    if (!value) return undefined;
-    this.entries.delete(key);
-    this.entries.set(key, value);
-    return value;
   }
 
   set(key: string, value: ArrayBuffer): void {
@@ -152,15 +136,15 @@ export function isProcessingStopped(error: unknown): error is ProcessingStoppedE
 }
 
 export interface ProcessingResponse {
-  requestId?: string;
   progress?: string;
   bytes?: ArrayBuffer;
-  result?: unknown;
   blob?: Blob;
   width?: number;
   height?: number;
   error?: string;
 }
+
+type WorkerReply = ProcessingResponse & { requestId: string };
 
 interface ActiveRequest {
   id: string;
@@ -219,7 +203,7 @@ export class ProcessingWorkerClient {
   private ensureWorker(): Worker {
     if (this.worker) return this.worker;
     const worker = this.workerFactory();
-    worker.onmessage = ({ data }: MessageEvent<ProcessingResponse>) => this.receive(worker, data);
+    worker.onmessage = ({ data }: MessageEvent<WorkerReply>) => this.receive(worker, data);
     worker.onerror = () => {
       if (this.worker !== worker) return;
       const active = this.active;
@@ -231,17 +215,14 @@ export class ProcessingWorkerClient {
     return worker;
   }
 
-  private receive(worker: Worker, response: ProcessingResponse): void {
+  private receive(worker: Worker, response: WorkerReply): void {
     const active = this.active;
-    if (this.worker !== worker || !active) return;
-    // requestId-less replies are accepted for the old worker test fixtures only.
-    if (response.requestId !== undefined && response.requestId !== active.id) return;
+    if (this.worker !== worker || !active || response.requestId !== active.id) return;
     if (response.progress) {
       active.onProgress?.(response.progress);
       return;
     }
-    if (!('bytes' in response || 'result' in response || 'blob' in response || 'error' in response))
-      return;
+    if (!('bytes' in response || 'blob' in response || 'error' in response)) return;
     this.active = undefined;
     if (response.error) {
       this.releaseWorker();

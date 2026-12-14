@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PageEdit } from '../../core/models';
 import {
-  alignToReference,
   cleanupStrength,
   fittedQuadSize,
   inkOutsidePage,
@@ -256,27 +255,5 @@ describe('processing algorithms', () => {
         false,
       );
     });
-  });
-
-  it('aligns a page to the reference staff bounds within the supported scale', () => {
-    const reference = { angle: 0, bounds: [0.1, 0.1, 0.9, 0.9], width: 600, height: 800 };
-    const edit = page({ scale: 1, x: 0, y: 0 });
-    alignToReference(
-      edit,
-      { angle: 0, bounds: [0.2, 0.2, 0.6, 0.6], width: 600, height: 800 },
-      reference,
-    );
-    expect(edit.scale).toBeCloseTo(2);
-    expect([edit.outputWidth, edit.outputHeight]).toEqual([600, 800]);
-    expect(edit.x).toBeCloseTo(0.2);
-    expect(edit.y).toBeCloseTo(0.2);
-
-    expect(() =>
-      alignToReference(
-        page(),
-        { angle: 0, bounds: [0.45, 0.45, 0.5, 0.5], width: 600, height: 800 },
-        reference,
-      ),
-    ).toThrow('Matching requires a scale outside the supported range.');
   });
 });

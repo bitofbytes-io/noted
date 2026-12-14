@@ -252,36 +252,3 @@ export function inkOutsidePage(
     }
   return false;
 }
-
-export interface MeasuredPage {
-  angle: number;
-  bounds: number[];
-  width: number;
-  height: number;
-}
-
-/**
- * Scales and positions `edit` so its measured staff bounds land on the reference
- * page's, in place. Throws when that needs a scale outside (0, 3].
- */
-export function alignToReference(
-  edit: PageEdit,
-  measured: MeasuredPage,
-  reference: MeasuredPage,
-): void {
-  const scale =
-    ((reference.bounds[2] - reference.bounds[0]) * reference.width) /
-    ((measured.bounds[2] - measured.bounds[0]) * measured.width);
-  const oldScale = edit.scale || 1;
-  const centerX = (measured.bounds[0] - 0.5 - (edit.x || 0)) * measured.width;
-  const centerY = (measured.bounds[1] - 0.5 - (edit.y || 0)) * measured.height;
-  edit.scale = oldScale * scale;
-  if (edit.scale > 3 || edit.scale <= 0)
-    throw Error(
-      'Matching requires a scale outside the supported range. Adjust this page manually.',
-    );
-  edit.outputWidth = reference.width;
-  edit.outputHeight = reference.height;
-  edit.x = reference.bounds[0] - 0.5 - (centerX * scale) / reference.width;
-  edit.y = reference.bounds[1] - 0.5 - (centerY * scale) / reference.height;
-}

@@ -1,5 +1,5 @@
-// Builds the prepared PDF from a manifest and measures pages for matching. This runs in
-// the processing worker; pdf-lib is the global its importScripts call defines and PDF.js
+// Builds the prepared PDF from a manifest in the processing worker.
+// pdf-lib is the global its importScripts call defines and PDF.js
 // is loaded at run time, so only their types are imported here.
 import type * as PDFLibModule from 'pdf-lib';
 import type { PDFDocument, PDFEmbeddedPage, PDFPage } from 'pdf-lib';
@@ -7,15 +7,12 @@ import type * as PDFJSModule from 'pdfjs-dist';
 import type { ImportAsset, PageEdit } from '../../core/models';
 import {
   Edges,
-  MeasuredPage,
-  alignToReference,
   cleanupStrength,
   inkOutsidePage,
   isPlain,
   needsGeometry,
   pageLayout,
 } from './processing-algorithms';
-import { analyze, openCV } from './processing-opencv';
 import { photoPDF } from './processing-photo';
 
 // The global pdf-lib's script defines. Referring to it by name, rather than through
@@ -55,7 +52,7 @@ class OffscreenCanvasFactory {
 // Render the exact same PDF used by preview/export. Coordinates stay in PDF points.
 async function renderPDF(
   bytes: ArrayBuffer,
-  pageIndex = 0,
+  pageIndex: number,
 ): Promise<{ canvas: OffscreenCanvas; width: number; height: number }> {
   const pdfjs: typeof PDFJSModule = await import(PDFJS_URL);
   pdfjs.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.mjs';
@@ -236,47 +233,4 @@ export async function build(
     });
   }
   return (await out.save()).buffer as ArrayBuffer;
-}
-
-async function measure(
-  draftId: string,
-  sources: ImportAsset[],
-  edit: PageEdit,
-): Promise<MeasuredPage> {
-  const rendered = await renderPDF(await build(draftId, sources, { version: 1, pages: [edit] }));
-  try {
-    await openCV();
-    const c = rendered.canvas,
-      result = analyze(c.getContext('2d')!.getImageData(0, 0, c.width, c.height));
-    if (!result.confident) throw Error(result.reason);
-    return {
-      angle: result.angle!,
-      bounds: result.bounds!,
-      width: rendered.width,
-      height: rendered.height,
-    };
-  } finally {
-    rendered.canvas.width = rendered.canvas.height = 1;
-  }
-}
-
-export async function matchPages(
-  draftId: string,
-  sources: ImportAsset[],
-  referenceEdit: PageEdit,
-  targets: PageEdit[],
-): Promise<PageEdit[]> {
-  const reference = await measure(draftId, sources, referenceEdit),
-    pages: PageEdit[] = [];
-  for (const target of targets) {
-    const edit = { ...target };
-    // Correct residual skew in the adjusted page before measuring physical alignment.
-    let m = await measure(draftId, sources, edit);
-    edit.angle = (edit.angle || 0) + m.angle - reference.angle;
-    m = await measure(draftId, sources, edit);
-    alignToReference(edit, m, reference);
-    await build(draftId, sources, { version: 1, pages: [edit] }); // Same clipping guard as export.
-    pages.push(edit);
-  }
-  return pages;
 }
