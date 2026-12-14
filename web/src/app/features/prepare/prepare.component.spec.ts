@@ -301,7 +301,8 @@ describe('PrepareComponent', () => {
         sources: [...current.sources, source],
         manifest: { version: 1 as const, pages: [...current.manifest.pages, extra] },
       });
-    const uploadImport = vi.fn(uploaded(pdf('b'), { id: 'page-b', sourceId: 'b', page: 0 }));
+    const pageB: PageEdit = { id: 'page-b', sourceId: 'b', page: 0 };
+    const uploadImport = vi.fn(uploaded(pdf('b'), pageB));
     Reflect.set(api, 'uploadImport', uploadImport);
     const choose = (replace = false) => {
       const input = document.createElement('input');
@@ -314,15 +315,16 @@ describe('PrepareComponent', () => {
     await choose();
     expect(pages().map((page) => page.id)).toEqual(['page-a', 'page-b']);
 
-    store.edits.undo();
-    expect(pages()).toEqual([{ ...pageA, rotation: 90 }]);
-    store.edits.undo();
-    expect(pages()).toEqual([pageA]);
-
     uploadImport.mockImplementation(uploaded(pdf('c'), { id: 'page-c', sourceId: 'c', page: 0 }));
     store.selected.set(0);
     await choose(true);
-    expect(pages()).toEqual([{ id: 'page-a', sourceId: 'c', page: 0 }]);
+    expect(pages()).toEqual([{ id: 'page-a', sourceId: 'c', page: 0 }, pageB]);
+    expect(store.selected()).toBe(0);
+
+    store.edits.undo();
+    expect(pages()).toEqual([{ ...pageA, rotation: 90 }, pageB]);
+    store.edits.undo();
+    expect(pages()).toEqual([{ ...pageA, rotation: 90 }]);
     store.edits.undo();
     expect(pages()).toEqual([pageA]);
   });
