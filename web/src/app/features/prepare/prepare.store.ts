@@ -5,7 +5,7 @@ import { ApiService, errorMessage } from '../../core/api.service';
 import { FinalizeResult, ImportDraft, PageEdit, PieceInput } from '../../core/models';
 import { EdgeEditor } from './prepare-edge-editor';
 import type { PrepareEdgesComponent } from './prepare-edges.component';
-import { ImslpPanelHost, ImslpSearch, isIMSLPWorkLink, linkIMSLPWork } from './prepare-imslp';
+import { ImslpSearch, isIMSLPWorkLink, linkIMSLPWork } from './prepare-imslp';
 import { PageEdits } from './prepare-page-edits';
 import { PreparePreview } from './prepare-preview';
 import { PrepareStep } from './prepare-rendering';
@@ -28,7 +28,7 @@ export type PrepareFileKind = 'pdf' | 'photos' | 'camera' | 'add' | 'replace';
  * the edge editor and uploads live in collaborators that read and change this state.
  */
 @Injectable()
-export class PrepareStore implements OnDestroy, ImslpPanelHost {
+export class PrepareStore implements OnDestroy {
   readonly api = inject(ApiService);
   readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -299,9 +299,5 @@ export class PrepareStore implements OnDestroy, ImslpPanelHost {
     } catch (e) {
       this.error.set(errorMessage(e));
     }
-  }
-
-  uploadFiles(files: File[], replace = false) {
-    return this.transfer.uploadFiles(files, replace);
   }
 }

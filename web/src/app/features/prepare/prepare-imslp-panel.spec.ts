@@ -1,12 +1,19 @@
 import { ComponentFixture } from '@angular/core/testing';
-import { By } from '@angular/platform-browser';
 import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ImportAsset, ImportDraft } from '../../core/models';
-import { PrepareImslpComponent } from './prepare-imslp.component';
 import { PrepareComponent } from './prepare.component';
 import { PrepareStore } from './prepare.store';
-import { PrepareApiMock, createPrepareFixture, draft } from './prepare-testing';
+import {
+  PrepareApiMock,
+  cleanUpImslpFixture,
+  createImslpFixture,
+  draft,
+  imslpPanel,
+  imslpResultButton,
+  prelude,
+  typeImslpQuery,
+} from './prepare-testing';
 
 describe('PrepareImslpComponent chosen work and drop', () => {
   let fixture: ComponentFixture<PrepareComponent>;
@@ -14,54 +21,32 @@ describe('PrepareImslpComponent chosen work and drop', () => {
   let api: PrepareApiMock;
   let openWindow: ReturnType<typeof vi.spyOn>;
 
-  const prelude = {
-    title: 'Prelude',
-    composer: 'Example, Ada',
-    url: 'https://imslp.org/wiki/Prelude_(Example,_Ada)',
-  };
   const text = () => fixture.nativeElement.textContent as string;
-  const panel = () =>
-    fixture.debugElement.query(By.directive(PrepareImslpComponent))
-      .componentInstance as PrepareImslpComponent;
+  const panel = () => imslpPanel(fixture);
 
   beforeEach(async () => {
-    ({ fixture, store, api, openWindow } = await createPrepareFixture());
-    vi.useFakeTimers();
-    store.sourceMode.set('imslp');
-    fixture.detectChanges();
+    ({ fixture, store, api, openWindow } = await createImslpFixture());
   });
 
-  afterEach(() => {
-    openWindow.mockRestore();
-    vi.useRealTimers();
-    // Focusing the search field leaves a document selection later specs rely on being empty.
-    (document.activeElement as HTMLElement | null)?.blur();
-    document.getSelection()?.removeAllRanges();
-  });
+  afterEach(() => cleanUpImslpFixture(openWindow));
 
   it('opens the chosen work on IMSLP, prefills, persists and offers Change', async () => {
-    const component = store;
-    component.draft.set({
+    store.draft.set({
       ...structuredClone(draft),
       metadata: { ...structuredClone(draft.metadata), title: '', composer: '' },
     });
     api.searchIMSLP.mockReturnValue(of({ status: 'ready', results: [prelude] }));
-    component.imslp.query = 'Prelude';
-    component.imslp.input();
+    typeImslpQuery(store, 'Prelude');
     vi.advanceTimersByTime(350);
     fixture.detectChanges();
-    (
-      fixture.nativeElement.querySelector(
-        'button[aria-label="Open Prelude by Example, Ada on IMSLP"]',
-      ) as HTMLButtonElement
-    ).click();
+    imslpResultButton(fixture, prelude).click();
     expect(openWindow).toHaveBeenCalledWith(prelude.url, '_blank', 'noopener,noreferrer');
-    expect(component.draft()?.metadata).toMatchObject({
+    expect(store.draft()?.metadata).toMatchObject({
       title: 'Prelude',
       composer: 'Example, Ada',
       sourceUrl: prelude.url,
     });
-    expect(component.imslp.link).toBe(prelude.url);
+    expect(store.imslp.link).toBe(prelude.url);
     await vi.runOnlyPendingTimersAsync();
     expect(api.updateImport).toHaveBeenCalledTimes(1);
     expect(api.updateImport.mock.calls[0][0].metadata.sourceUrl).toBe(prelude.url);
@@ -81,24 +66,23 @@ describe('PrepareImslpComponent chosen work and drop', () => {
     await fixture.whenStable();
     const search = fixture.nativeElement.querySelector('input[type="search"]');
     expect(document.activeElement).toBe(search);
-    expect(component.imslp.query).toBe('Prelude');
-    expect(component.imslp.results()).toEqual([prelude]);
-    expect(component.draft()?.metadata.sourceUrl).toBe(prelude.url);
+    expect(store.imslp.query).toBe('Prelude');
+    expect(store.imslp.results()).toEqual([prelude]);
+    expect(store.draft()?.metadata.sourceUrl).toBe(prelude.url);
 
-    component.updateMetadata('title', 'My edition');
-    component.imslp.changing.set(false);
+    store.updateMetadata('title', 'My edition');
+    store.imslp.changing.set(false);
     fixture.detectChanges();
     expect(text()).toContain('Composer filled from IMSLP');
     expect(text()).not.toContain('Title and composer filled from IMSLP');
   });
 
   it('adds a dropped IMSLP PDF through the upload path and stays on Source', async () => {
-    const component = store;
-    vi.spyOn(component.preview, 'render').mockResolvedValue();
-    component.draft.update((d) =>
+    vi.spyOn(store.preview, 'render').mockResolvedValue();
+    store.draft.update((d) =>
       d ? { ...d, metadata: { ...d.metadata, sourceUrl: prelude.url } } : null,
     );
-    component.imslp.link = prelude.url;
+    store.imslp.link = prelude.url;
     const source: ImportAsset = {
       id: 'imslp-file',
       filename: 'IMSLP01240-Example_-_Prelude.pdf',
@@ -137,20 +121,20 @@ describe('PrepareImslpComponent chosen work and drop', () => {
     expect(over.preventDefault).toHaveBeenCalled();
     expect(article.querySelector('.imslp-drop.hot')?.textContent).toContain('Release to add');
     panel().dragLeave(drag(['Files']));
-    expect(component.imslp.dropHot()).toBe(false);
+    expect(store.imslp.dropHot()).toBe(false);
 
     await panel().drop(drag(['Files'], [new File(['x'], 'notes.txt')]));
-    expect(component.error()).toBe('Only PDF files can be dropped here.');
+    expect(store.error()).toBe('Only PDF files can be dropped here.');
     expect(uploadImport).not.toHaveBeenCalled();
-    component.error.set('');
+    store.error.set('');
 
     const file = new File(['%PDF-'], 'IMSLP01240-Example_-_Prelude.pdf', {
       type: 'application/pdf',
     });
     await panel().drop(drag(['Files'], [file]));
     expect(uploadImport).toHaveBeenCalledWith(expect.anything(), file);
-    expect(component.step()).toBe('source');
-    expect(component.error()).toBe('');
+    expect(store.step()).toBe('source');
+    expect(store.error()).toBe('');
     fixture.detectChanges();
     expect(text()).toContain('IMSLP01240-Example_-_Prelude.pdf');
     expect(text()).toContain("IMSLP file 01240, by the chosen work's composer.");
@@ -166,6 +150,6 @@ describe('PrepareImslpComponent chosen work and drop', () => {
     );
     expect(uploadImport).toHaveBeenLastCalledWith(expect.anything(), second);
     expect(uploadImport).toHaveBeenCalledTimes(2);
-    expect(component.error()).toBe('Only PDF files can be dropped here.');
+    expect(store.error()).toBe('Only PDF files can be dropped here.');
   });
 });

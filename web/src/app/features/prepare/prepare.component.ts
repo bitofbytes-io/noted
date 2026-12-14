@@ -3,7 +3,6 @@ import {
   ElementRef,
   HostListener,
   ViewChild,
-  forwardRef,
   inject,
   ChangeDetectionStrategy,
 } from '@angular/core';
@@ -12,7 +11,6 @@ import { LeaveGuarded } from '../../core/leave.guard';
 import { PrepareAdjustmentsComponent } from './prepare-adjustments.component';
 import { PrepareDetailsComponent } from './prepare-details.component';
 import { PrepareFileInputsComponent } from './prepare-file-inputs.component';
-import { ImslpPanelHost } from './prepare-imslp';
 import { PreparePageListComponent } from './prepare-page-list.component';
 import { PreparePreviewComponent } from './prepare-preview.component';
 import { PrepareStep } from './prepare-rendering';
@@ -38,10 +36,7 @@ import { PrepareStore } from './prepare.store';
   templateUrl: './prepare.component.html',
   styleUrl: './prepare.component.scss',
   changeDetection: ChangeDetectionStrategy.Eager,
-  providers: [
-    PrepareStore,
-    { provide: ImslpPanelHost, useExisting: forwardRef(() => PrepareStore) },
-  ],
+  providers: [PrepareStore],
 })
 export class PrepareComponent implements LeaveGuarded {
   protected readonly store = inject(PrepareStore);
