@@ -75,6 +75,36 @@ describe('PrepareAdjustmentsComponent', () => {
     button(root, 'Reset page').click();
     button(root, 'Remove from this copy').click();
     expect(store.draft()!.manifest.pages).toHaveLength(0);
+    fixture.detectChanges();
+    button(root, 'Undo').click();
+    expect(store.page?.id).toBe('page');
+  });
+
+  it('selects the original page after undoing a range and then the last page removal', async () => {
+    const { fixture, store } = await createPrepareChild(
+      PrepareAdjustmentsComponent,
+      withPage(pdfSource),
+    );
+    vi.spyOn(store.preview, 'schedule').mockImplementation(() => {});
+    vi.spyOn(store.preview, 'render').mockResolvedValue();
+    const root = fixture.nativeElement as HTMLElement;
+
+    button(root, 'Remove from this copy').click();
+    store.rangeSourceId = pdfSource.id;
+    store.rangeText = '1';
+    store.edits.useRange();
+    fixture.detectChanges();
+    expect(store.page?.page).toBe(0);
+
+    button(root, 'Undo').click();
+    fixture.detectChanges();
+    expect(store.draft()!.manifest.pages).toHaveLength(0);
+
+    button(root, 'Undo').click();
+    fixture.detectChanges();
+    expect(store.selected()).toBe(0);
+    expect(store.page?.id).toBe('page');
+    expect(root.querySelector('h2')?.textContent).toBe('Page 1');
   });
 
   it('starts the edge editor and locks the page controls meanwhile', async () => {
