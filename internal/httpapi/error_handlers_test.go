@@ -66,18 +66,18 @@ func (w *failedJSONWriter) Write([]byte) (int, error) {
 	return 0, errors.New("private transport detail")
 }
 
-func TestWriteJSONStatusHandlesFailuresWithoutLeakingData(t *testing.T) {
+func TestWriteJSONHandlesFailuresWithoutLeakingData(t *testing.T) {
 	var logs bytes.Buffer
 	previous := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	t.Cleanup(func() { slog.SetDefault(previous) })
 	writer := &failedJSONWriter{ResponseRecorder: httptest.NewRecorder()}
-	writeJSONStatus(writer, http.StatusCreated, map[string]string{"title": "private score title"})
+	writeJSON(writer, http.StatusCreated, map[string]string{"title": "private score title"})
 	if writer.Code != http.StatusCreated || writer.writes != 1 || writer.Body.Len() != 0 {
 		t.Fatalf("failed response: status=%d writes=%d body=%q", writer.Code, writer.writes, writer.Body.String())
 	}
 	recorder := httptest.NewRecorder()
-	writeJSONStatus(recorder, http.StatusOK, make(chan int))
+	writeJSON(recorder, http.StatusOK, make(chan int))
 	if recorder.Code != http.StatusOK || recorder.Body.Len() != 0 {
 		t.Fatalf("encoding failure appended a response: %d %q", recorder.Code, recorder.Body.String())
 	}

@@ -19,11 +19,7 @@ func (h *Handler) listComposers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	entries, err := b.ListComposers(r.Context(), currentUser(r).ID)
-	if err != nil {
-		handleError(w, err)
-		return
-	}
-	writeJSON(w, 200, entries)
+	writeResult(w, http.StatusOK, entries, err)
 }
 func (h *Handler) previewComposerMerge(w http.ResponseWriter, r *http.Request) {
 	h.composerMerge(w, r, false)
@@ -47,9 +43,5 @@ func (h *Handler) composerMerge(w http.ResponseWriter, r *http.Request, apply bo
 	} else {
 		result, err = b.PreviewComposerMerge(r.Context(), currentUser(r).ID, input)
 	}
-	if err != nil {
-		handleError(w, err)
-		return
-	}
-	writeJSON(w, 200, result)
+	writeResult(w, http.StatusOK, result, err)
 }
