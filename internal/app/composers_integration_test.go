@@ -3,48 +3,21 @@ package app
 import (
 	"context"
 	"errors"
-	"os"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/bitofbytes-io/noted/internal/assets"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestIntegrationComposers(t *testing.T) {
-	dsn := os.Getenv("NOTED_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("NOTED_TEST_DATABASE_URL is not set")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
-	defer cancel()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-	store, err := assets.NewLocalStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	service := NewService(pool, store)
-	owner, other := uuid.NewString(), uuid.NewString()
-	for _, id := range []string{owner, other} {
-		if _, err := pool.Exec(ctx, `INSERT INTO users(id,email,display_name,auth_provider) VALUES($1,$2,'Composer tester','development')`, id, id+"@example.test"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	defer func() {
-		for _, q := range []string{`DELETE FROM import_drafts WHERE user_id=ANY($1::uuid[])`, `DELETE FROM pieces WHERE user_id=ANY($1::uuid[])`, `DELETE FROM users WHERE id=ANY($1::uuid[])`} {
-			if _, err := pool.Exec(context.Background(), q, []string{owner, other}); err != nil {
-				t.Error(err)
-			}
-		}
-	}()
+	ctx, pool := IntegrationPool(t, 40*time.Second, 0)
+	service := IntegrationService(t, pool)
+	owner := integrationOwner(t, ctx, pool)
+	other := integrationOwner(t, ctx, pool)
 	create := func(user, name string) Piece {
 		t.Helper()
 		p, err := service.CreatePiece(ctx, user, PieceInput{Title: "Exercise " + name, Composer: name, Aliases: "Nickname", Notes: "Keep notes", Opus: "Op. 10", MusicKey: "C♯ minor"})
@@ -184,10 +157,7 @@ func TestIntegrationComposers(t *testing.T) {
 	}
 	input.Fingerprint = preview.Fingerprint
 	// Real PDF and reader state survive the bulk metadata update.
-	pdf, err := os.ReadFile("../../testdata/fixtures/noted-exercise.pdf")
-	if err != nil {
-		t.Fatal(err)
-	}
+	pdf := ExercisePDF(t)
 	saved, err := preparePDF(ctx, service, owner, first.ID, "score.pdf", pdf)
 	if err != nil {
 		t.Fatal(err)
@@ -291,33 +261,9 @@ func TestIntegrationComposers(t *testing.T) {
 }
 
 func TestIntegrationComposerRepairBatches(t *testing.T) {
-	dsn := os.Getenv("NOTED_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("NOTED_TEST_DATABASE_URL is not set")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-	owner := uuid.NewString()
-	other := uuid.NewString()
-	if _, err := pool.Exec(ctx, `INSERT INTO users(id,email,display_name,auth_provider) VALUES($1,$2,'Repair tester','development')`, owner, owner+"@example.test"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `INSERT INTO users(id,email,display_name,auth_provider) VALUES($1,$2,'Other repair tester','development')`, other, other+"@example.test"); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if _, err := pool.Exec(context.Background(), `DELETE FROM pieces WHERE user_id=ANY($1::uuid[])`, []string{owner, other}); err != nil {
-			t.Error(err)
-		}
-		if _, err := pool.Exec(context.Background(), `DELETE FROM users WHERE id=ANY($1::uuid[])`, []string{owner, other}); err != nil {
-			t.Error(err)
-		}
-	}()
+	ctx, pool := IntegrationPool(t, 30*time.Second, 0)
+	owner := integrationOwner(t, ctx, pool)
+	other := integrationOwner(t, ctx, pool)
 	// Include another owner's stale rows: repair is global and needs more than two batches.
 	for _, user := range []string{owner, other} {
 		for range composerRepairBatch + 1 {
@@ -385,30 +331,9 @@ func (p *composerSelectionPause) TraceQueryEnd(ctx context.Context, conn *pgx.Co
 }
 
 func TestIntegrationComposerMergeOldWriter(t *testing.T) {
-	dsn := os.Getenv("NOTED_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("NOTED_TEST_DATABASE_URL is not set")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-	owner, other := uuid.NewString(), uuid.NewString()
-	for _, id := range []string{owner, other} {
-		if _, err := pool.Exec(ctx, `INSERT INTO users(id,email,display_name,auth_provider) VALUES($1,$2,'Mixed writer tester','development')`, id, id+"@example.test"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	defer func() {
-		for _, q := range []string{`DELETE FROM pieces WHERE user_id=ANY($1::uuid[])`, `DELETE FROM users WHERE id=ANY($1::uuid[])`} {
-			if _, err := pool.Exec(context.Background(), q, []string{owner, other}); err != nil {
-				t.Error(err)
-			}
-		}
-	}()
+	ctx, pool := IntegrationPool(t, 30*time.Second, 0)
+	owner := integrationOwner(t, ctx, pool)
+	other := integrationOwner(t, ctx, pool)
 	service := NewService(pool, nil)
 	first, err := service.CreatePiece(ctx, owner, PieceInput{Title: "Initial", Composer: "Chopin"})
 	if err != nil {
@@ -451,10 +376,7 @@ func TestIntegrationComposerMergeOldWriter(t *testing.T) {
 	}
 	input.Fingerprint = preview.Fingerprint
 	pause := &composerSelectionPause{selected: make(chan uint32, 1), release: make(chan struct{})}
-	config, err := pgxpool.ParseConfig(dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
+	config := pool.Config()
 	config.ConnConfig.Tracer = pause
 	mergePool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {

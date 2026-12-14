@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,8 +12,6 @@ import (
 	"time"
 
 	"github.com/bitofbytes-io/noted/internal/assets"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type failingSaveStore struct{ assets.Store }
@@ -26,21 +23,8 @@ func (failingSaveStore) Save(context.Context, io.Reader) (assets.Object, error) 
 // TestIntegrationShortcutImport walks the Send to Noted decision tree against
 // PostgreSQL, the local asset store and a fake Special:ReverseLookup.
 func TestIntegrationShortcutImport(t *testing.T) {
-	url := os.Getenv("NOTED_TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("NOTED_TEST_DATABASE_URL is not set")
-	}
-	ctx, cancelTest := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancelTest()
-	pool, err := pgxpool.New(ctx, url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-	store, err := assets.NewLocalStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	ctx, pool := IntegrationPool(t, 30*time.Second, 0)
+	s := IntegrationService(t, pool)
 	lookups := map[string]int{}
 	imslp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		number := strings.TrimPrefix(r.URL.Path, "/wiki/Special:ReverseLookup/")
@@ -54,32 +38,12 @@ func TestIntegrationShortcutImport(t *testing.T) {
 			w.WriteHeader(http.StatusNotFound)
 		}
 	}))
-	defer imslp.Close()
-	s := NewService(pool, store)
+	t.Cleanup(imslp.Close)
 	s.imslp = newIMSLPSearcher(IMSLPSearchConfig{WikiURL: imslp.URL + "/wiki/", Client: imslp.Client()})
 
-	owner, other := uuid.NewString(), uuid.NewString()
-	for i, id := range []string{owner, other} {
-		if _, err = pool.Exec(ctx, `INSERT INTO users(id,email,display_name,auth_provider) VALUES($1,$2,'Shortcut tester','development')`, id, fmt.Sprintf("shortcut-%d-%s@example.test", i, id)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	defer func() {
-		// Remove references before the user cascade deletes their import assets.
-		if _, err := pool.Exec(context.Background(), `DELETE FROM import_drafts WHERE user_id=ANY($1::uuid[])`, []string{owner, other}); err != nil {
-			t.Error(err)
-		}
-		if _, err := pool.Exec(context.Background(), `DELETE FROM pieces WHERE user_id=ANY($1::uuid[])`, []string{owner, other}); err != nil {
-			t.Error(err)
-		}
-		if _, err := pool.Exec(context.Background(), `DELETE FROM users WHERE id=ANY($1::uuid[])`, []string{owner, other}); err != nil {
-			t.Error(err)
-		}
-	}()
-	pdf, err := os.ReadFile("../../testdata/fixtures/noted-exercise.pdf")
-	if err != nil {
-		t.Fatal(err)
-	}
+	owner := integrationOwner(t, ctx, pool)
+	other := integrationOwner(t, ctx, pool)
+	pdf := ExercisePDF(t)
 	jpeg, err := os.ReadFile("../../testdata/fixtures/noted-photo-exif-6.jpg")
 	if err != nil {
 		t.Fatal(err)
@@ -201,7 +165,7 @@ func TestIntegrationShortcutImport(t *testing.T) {
 	if _, err = send(s, "IMSLP02733-photo.pdf", jpeg); !errors.Is(err, ErrNotPDF) {
 		t.Fatalf("image sent as a PDF: %v", err)
 	}
-	broken := NewService(pool, failingSaveStore{store})
+	broken := NewService(pool, failingSaveStore{s.store})
 	broken.imslp = s.imslp
 	if _, err = send(broken, "Lost score.pdf", pdf); !errors.Is(err, ErrAssetStore) {
 		t.Fatalf("asset store failure: %v", err)

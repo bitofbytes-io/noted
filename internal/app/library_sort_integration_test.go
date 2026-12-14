@@ -1,50 +1,18 @@
 package app_test
 
 import (
-	"context"
-	"os"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/bitofbytes-io/noted/internal/app"
-	"github.com/bitofbytes-io/noted/internal/assets"
-	"github.com/bitofbytes-io/noted/internal/auth"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestIntegrationLibrarySorts(t *testing.T) {
-	databaseURL := os.Getenv("NOTED_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("NOTED_TEST_DATABASE_URL is not set")
-	}
-	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	store, err := assets.NewLocalStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	service := app.NewService(pool, store)
-	authService := auth.NewService(pool, nil, time.Hour)
-	owner, err := authService.EnsureDevelopmentUser(ctx, "sort-owner@example.test")
-	if err != nil {
-		t.Fatal(err)
-	}
-	other, err := authService.EnsureDevelopmentUser(ctx, "sort-other@example.test")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if _, err := pool.Exec(ctx, `DELETE FROM users WHERE id = ANY($1::uuid[])`, []string{owner.ID, other.ID}); err != nil {
-			t.Error(err)
-		}
-	}()
+	ctx, pool, service := librarySetup(t)
+	owner := developmentUser(t, ctx, pool, "sort-owner@example.test")
+	other := developmentUser(t, ctx, pool, "sort-other@example.test")
 
 	checksum := strings.Repeat("a", 64)
 	// Added a minute apart in this order, so Recently added lists them in reverse.

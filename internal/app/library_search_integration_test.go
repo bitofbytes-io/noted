@@ -1,51 +1,20 @@
 package app_test
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/bitofbytes-io/noted/internal/app"
-	"github.com/bitofbytes-io/noted/internal/assets"
-	"github.com/bitofbytes-io/noted/internal/auth"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestIntegrationLibrarySearch(t *testing.T) {
-	databaseURL := os.Getenv("NOTED_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("NOTED_TEST_DATABASE_URL is not set")
-	}
-	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	store, err := assets.NewLocalStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	service := app.NewService(pool, store)
-	authService := auth.NewService(pool, nil, time.Hour)
-	owner, err := authService.EnsureDevelopmentUser(ctx, "search-owner@example.test")
-	if err != nil {
-		t.Fatal(err)
-	}
-	other, err := authService.EnsureDevelopmentUser(ctx, "search-other@example.test")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if _, err := pool.Exec(ctx, `DELETE FROM users WHERE id = ANY($1::uuid[])`, []string{owner.ID, other.ID}); err != nil {
-			t.Error(err)
-		}
-	}()
+	ctx, pool, service := librarySetup(t)
+	owner := developmentUser(t, ctx, pool, "search-owner@example.test")
+	other := developmentUser(t, ctx, pool, "search-other@example.test")
 
 	create := func(userID string, input app.PieceInput) app.Piece {
 		t.Helper()
@@ -165,31 +134,8 @@ func TestIntegrationLibrarySearch(t *testing.T) {
 // its fields were typed. The shared vectors are also read by the web app's
 // search spec (web/src/app/core/search.spec.ts).
 func TestIntegrationLibrarySearchSpellings(t *testing.T) {
-	databaseURL := os.Getenv("NOTED_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("NOTED_TEST_DATABASE_URL is not set")
-	}
-	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	store, err := assets.NewLocalStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	service := app.NewService(pool, store)
-	authService := auth.NewService(pool, nil, time.Hour)
-	owner, err := authService.EnsureDevelopmentUser(ctx, fmt.Sprintf("search-spellings-%s@example.test", uuid.NewString()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if _, err := pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, owner.ID); err != nil {
-			t.Error(err)
-		}
-	}()
+	ctx, pool, service := librarySetup(t)
+	owner := developmentUser(t, ctx, pool, fmt.Sprintf("search-spellings-%s@example.test", uuid.NewString()))
 
 	// The owner holds one piece at a time, so a query finds just it or nothing.
 	// search reports how many pieces came back and whether one was the piece.

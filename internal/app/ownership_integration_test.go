@@ -2,49 +2,19 @@ package app_test
 
 import (
 	"bytes"
-	"context"
 	"errors"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/bitofbytes-io/noted/internal/app"
-	"github.com/bitofbytes-io/noted/internal/assets"
 	"github.com/bitofbytes-io/noted/internal/auth"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestIntegrationUserOwnership(t *testing.T) {
-	databaseURL := os.Getenv("NOTED_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("NOTED_TEST_DATABASE_URL is not set")
-	}
-	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	store, err := assets.NewLocalStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	service := app.NewService(pool, store)
-	authService := auth.NewService(pool, nil, time.Hour)
-	userA, err := authService.EnsureDevelopmentUser(ctx, "owner-a@example.test")
-	if err != nil {
-		t.Fatal(err)
-	}
-	userB, err := authService.EnsureDevelopmentUser(ctx, "owner-b@example.test")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if _, err := pool.Exec(ctx, `DELETE FROM users WHERE id = ANY($1::uuid[])`, []string{userA.ID, userB.ID}); err != nil {
-			t.Error(err)
-		}
-	}()
+	ctx, pool, service := librarySetup(t)
+	userA := developmentUser(t, ctx, pool, "owner-a@example.test")
+	userB := developmentUser(t, ctx, pool, "owner-b@example.test")
 	googleAuth := auth.NewService(pool, []string{"owner-a@example.test"}, time.Hour)
 	googleUser, err := googleAuth.AuthenticateGoogle(ctx, auth.GoogleIdentity{
 		Subject: "google-owner-a", Email: "OWNER-A@example.test",
@@ -161,10 +131,7 @@ func TestIntegrationUserOwnership(t *testing.T) {
 	if err := service.DeletePiece(ctx, userB.ID, pieceA.ID); !errors.Is(err, app.ErrNotFound) {
 		t.Fatalf("cross-user DeletePiece error = %v", err)
 	}
-	fixture, err := os.ReadFile("../../testdata/fixtures/noted-exercise.pdf")
-	if err != nil {
-		t.Fatal(err)
-	}
+	fixture := app.ExercisePDF(t)
 	draft, err := service.CreateImport(ctx, userA.ID, app.CreateImport{PieceID: pieceA.ID})
 	if err != nil {
 		t.Fatal(err)

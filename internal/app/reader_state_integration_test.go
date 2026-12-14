@@ -1,59 +1,20 @@
 package app
 
 import (
-	"context"
 	"errors"
-	"fmt"
-	"os"
 	"testing"
 	"time"
-
-	"github.com/bitofbytes-io/noted/internal/assets"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestIntegrationPDFReplacementAndReaderStateChecksum(t *testing.T) {
-	databaseURL := os.Getenv("NOTED_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("NOTED_TEST_DATABASE_URL is not set")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	pool, err := pgxpool.New(ctx, databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	store, err := assets.NewLocalStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	service := NewService(pool, store)
-	ownerID := uuid.NewString()
-	if _, err = pool.Exec(ctx, `INSERT INTO users(id,email,display_name,auth_provider) VALUES($1,$2,'Reader tester','development')`, ownerID, fmt.Sprintf("reader-%s@example.test", ownerID)); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		// Remove references before the user cascade deletes their import assets.
-		if _, err := pool.Exec(context.Background(), `DELETE FROM import_drafts WHERE user_id=$1`, ownerID); err != nil {
-			t.Error(err)
-		}
-		if _, err := pool.Exec(context.Background(), `DELETE FROM pieces WHERE user_id=$1`, ownerID); err != nil {
-			t.Error(err)
-		}
-		if _, err := pool.Exec(context.Background(), `DELETE FROM users WHERE id=$1`, ownerID); err != nil {
-			t.Error(err)
-		}
-	}()
+	ctx, pool := IntegrationPool(t, 20*time.Second, 0)
+	service := IntegrationService(t, pool)
+	ownerID := integrationOwner(t, ctx, pool)
 	piece, err := service.CreatePiece(ctx, ownerID, PieceInput{Title: "Replacement test"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	original, err := os.ReadFile("../../testdata/fixtures/noted-exercise.pdf")
-	if err != nil {
-		t.Fatal(err)
-	}
+	original := ExercisePDF(t)
 	changed := append(append([]byte(nil), original...), []byte("\n% changed replacement\n")...)
 	failedReplacement := append(append([]byte(nil), original...), []byte("\n% failed replacement\n")...)
 
