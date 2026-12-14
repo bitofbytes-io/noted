@@ -28,10 +28,6 @@ export class ReaderStateSaver {
     private readonly host: ReaderStateSaverHost,
   ) {}
 
-  get isBlocked(): boolean {
-    return this.blocked;
-  }
-
   /** Forgets a conflict and any unsent state when the reader loads a score afresh. */
   reset(): void {
     this.blocked = false;

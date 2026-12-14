@@ -1,164 +1,119 @@
-import { ElementRef, QueryList } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { of, Subject, throwError } from 'rxjs';
+import { TestBed } from '@angular/core/testing';
+import { Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiService } from '../../core/api.service';
 import { ReaderState } from '../../core/models';
+import { ReaderStateSaver } from './reader-state-saver';
 import {
-  createReaderComponent,
+  configureReaderTestBed,
   destroyConstructedReaders,
-  readerStateBlocked,
-  saveReaderStateNow,
+  initialReaderState,
+  loadedReader,
+  readerApi,
 } from './reader-testing';
 
-afterEach(destroyConstructedReaders);
-
 describe('ReaderComponent reader state', () => {
-  it('checkpoints reader state during uninterrupted auto-scroll activity', async () => {
-    vi.useFakeTimers();
-    try {
-      const saveReaderState = vi.fn((_id: string, _state: ReaderState) => of({}));
-      const component = createReaderComponent({ saveReaderState });
-      const scrollPages = new QueryList<ElementRef<HTMLElement>>();
-      scrollPages.reset([]);
-      Reflect.set(component, 'scrollPages', scrollPages);
-      Reflect.set(component, 'stage', {
-        nativeElement: {
-          scrollTop: 240,
-          getBoundingClientRect: () => ({ top: 0 }) as DOMRect,
-        },
-      });
-      Reflect.set(component, 'pieceId', 'piece');
-      Reflect.set(component, 'loadedPDFChecksum', 'a'.repeat(64));
-      Reflect.get(component, 'loading').set(false);
-      Reflect.get(component, 'mode').set('scroll');
-
-      for (let elapsed = 0; elapsed < 10_000; elapsed += 500) {
-        component.onStageScroll();
-        await vi.advanceTimersByTimeAsync(500);
-      }
-
-      expect(saveReaderState).toHaveBeenCalledOnce();
-      expect(saveReaderState.mock.calls[0][1]).toMatchObject({
-        pieceId: 'piece',
-        pdfChecksumSha256: 'a'.repeat(64),
-        mode: 'scroll',
-        scrollPosition: 240,
-        scrollSpeed: 5,
-      });
-      component.ngOnDestroy();
-    } finally {
-      vi.useRealTimers();
-    }
+  afterEach(() => {
+    destroyConstructedReaders();
+    vi.useRealTimers();
   });
 
-  it('stops stale saves and asks for a reload after a PDF checksum conflict', () => {
-    const saveReaderState = vi.fn((_id: string, _state: ReaderState) =>
-      throwError(
-        () =>
-          new HttpErrorResponse({
-            status: 409,
-            error: { error: 'score PDF changed; reload before saving reader state' },
-          }),
-      ),
-    );
-    const component = createReaderComponent({ saveReaderState });
-    Reflect.set(component, 'stage', { nativeElement: { scrollTop: 0 } });
-    Reflect.set(component, 'pieceId', 'piece');
-    Reflect.set(component, 'loadedPDFChecksum', 'a'.repeat(64));
-    Reflect.get(component, 'loading').set(false);
-    const saveNow = () => saveReaderStateNow(component);
+  it('checkpoints reader state during uninterrupted auto-scroll activity', async () => {
+    vi.useFakeTimers();
+    const { component, saveReaderState } = loadedReader({ mode: 'scroll', scrollTop: 240 });
 
-    saveNow();
-    saveNow();
+    for (let elapsed = 0; elapsed < 10_000; elapsed += 500) {
+      component.onStageScroll();
+      await vi.advanceTimersByTimeAsync(500);
+    }
 
     expect(saveReaderState).toHaveBeenCalledOnce();
     expect(saveReaderState.mock.calls[0][1]).toMatchObject({
       pieceId: 'piece',
       pdfChecksumSha256: 'a'.repeat(64),
+      mode: 'scroll',
+      scrollPosition: 240,
+      scrollSpeed: 5,
     });
-    expect(Reflect.get(component, 'error')()).toContain('Reload');
-    expect(readerStateBlocked(component)).toBe(true);
-    component.ngOnDestroy();
   });
 
-  it('serializes reader-state saves and coalesces queued changes to the latest snapshot', () => {
-    const firstSave = new Subject<void>();
-    const secondSave = new Subject<void>();
-    const saveReaderState = vi
-      .fn((_id: string, _state: ReaderState) => firstSave)
-      .mockReturnValueOnce(firstSave)
-      .mockReturnValueOnce(secondSave);
-    const component = createReaderComponent({ saveReaderState });
-    Reflect.set(component, 'stage', { nativeElement: { scrollTop: 100 } });
-    Reflect.set(component, 'pieceId', 'piece');
-    Reflect.set(component, 'loadedPDFChecksum', 'a'.repeat(64));
-    Reflect.get(component, 'loading').set(false);
-    Reflect.get(component, 'mode').set('scroll');
-    Reflect.get(component, 'paused').set(false);
-    Reflect.get(component, 'currentPage').set(1);
-    const saveNow = () => saveReaderStateNow(component);
+  it('asks for a reload after a PDF checksum conflict', () => {
+    const { component, saveReaderState } = loadedReader({ mode: 'scroll', paused: false });
+    saveReaderState.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409 })));
 
-    saveNow();
-    Reflect.set(component, 'stage', { nativeElement: { scrollTop: 240 } });
-    Reflect.get(component, 'paused').set(true);
-    saveNow();
-    Reflect.get(component, 'mode').set('page');
-    Reflect.get(component, 'currentPage').set(3);
-    saveNow();
+    component.togglePause();
 
-    expect(saveReaderState).toHaveBeenCalledOnce();
-    expect(saveReaderState.mock.calls[0][1]).toMatchObject({
-      mode: 'scroll',
-      lastPage: 1,
-      scrollPosition: 100,
-      scrollPaused: false,
-    });
-
-    firstSave.complete();
-
-    expect(saveReaderState).toHaveBeenCalledTimes(2);
-    expect(saveReaderState.mock.calls[1][1]).toMatchObject({
-      mode: 'page',
-      lastPage: 3,
-      scrollPosition: 0,
-      scrollPaused: true,
-    });
-
-    secondSave.complete();
-    Reflect.get(component, 'loading').set(true);
-    component.ngOnDestroy();
+    expect(Reflect.get(component, 'error')()).toContain('Reload');
   });
 
   it('saves immediately when auto-scroll pauses or the reader mode changes', async () => {
     vi.useFakeTimers();
-    try {
-      const saveReaderState = vi.fn((_id: string, _state: ReaderState) => of({}));
-      const component = createReaderComponent({ saveReaderState });
-      const scrollPages = new QueryList<ElementRef<HTMLElement>>();
-      scrollPages.reset([]);
-      Reflect.set(component, 'scrollPages', scrollPages);
-      Reflect.set(component, 'stage', {
-        nativeElement: {
-          scrollTop: 240,
-          getBoundingClientRect: () => ({ top: 0 }) as DOMRect,
-        },
-      });
-      Reflect.set(component, 'pieceId', 'piece');
-      Reflect.set(component, 'loadedPDFChecksum', 'a'.repeat(64));
-      Reflect.get(component, 'loading').set(false);
-      Reflect.get(component, 'mode').set('scroll');
-      Reflect.get(component, 'paused').set(false);
+    const { component, saveReaderState } = loadedReader({
+      mode: 'scroll',
+      scrollTop: 240,
+      paused: false,
+    });
 
-      component.togglePause();
-      expect(saveReaderState).toHaveBeenCalledOnce();
+    component.togglePause();
+    expect(saveReaderState).toHaveBeenCalledOnce();
+    expect(saveReaderState.mock.calls[0][1]).toMatchObject({
+      scrollPosition: 240,
+      scrollPaused: true,
+    });
 
-      component.setMode('page');
-      await vi.advanceTimersByTimeAsync(0);
-      expect(saveReaderState).toHaveBeenCalledTimes(2);
-      expect(saveReaderState.mock.calls[1][1].mode).toBe('page');
-      component.ngOnDestroy();
-    } finally {
-      vi.useRealTimers();
+    component.setMode('page');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(saveReaderState).toHaveBeenCalledTimes(2);
+    expect(saveReaderState.mock.calls[1][1]).toMatchObject({ mode: 'page', scrollPosition: 0 });
+  });
+});
+
+describe('ReaderStateSaver', () => {
+  function setup() {
+    const firstSave = new Subject<ReaderState>();
+    let state: ReaderState = {
+      ...initialReaderState,
+      mode: 'scroll',
+      scrollPosition: 100,
+      scrollPaused: false,
+    };
+    const { saveReaderState } = readerApi(state);
+    saveReaderState.mockReturnValueOnce(firstSave);
+    configureReaderTestBed({ saveReaderState });
+    const saver = new ReaderStateSaver(TestBed.inject(ApiService), {
+      capture: () => state,
+      onConflict: () => true,
+    });
+    function save(changes: Partial<ReaderState> = {}) {
+      state = { ...state, ...changes };
+      saver.saveNow();
+      return state;
     }
+    return { save, firstSave, saveReaderState };
+  }
+
+  it('serializes saves and coalesces queued changes to the latest snapshot', () => {
+    const { save, firstSave, saveReaderState } = setup();
+    const first = save();
+    save({ scrollPosition: 240, scrollPaused: true });
+    const latest = save({ mode: 'page', lastPage: 3, scrollPosition: 0 });
+
+    expect(saveReaderState.mock.calls).toEqual([['piece', first]]);
+    firstSave.complete();
+    expect(saveReaderState.mock.calls).toEqual([
+      ['piece', first],
+      ['piece', latest],
+    ]);
+  });
+
+  it('stops queued and subsequent saves after a conflict with the open score', () => {
+    const { save, firstSave, saveReaderState } = setup();
+    save();
+    save({ scrollPosition: 240 });
+    firstSave.error(new HttpErrorResponse({ status: 409 }));
+    save({ scrollPosition: 360 });
+
+    expect(saveReaderState).toHaveBeenCalledOnce();
   });
 });

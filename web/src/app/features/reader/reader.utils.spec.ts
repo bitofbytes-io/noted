@@ -31,14 +31,17 @@ describe('half-turn helpers', () => {
 });
 
 describe('spread helpers', () => {
-  it('spreads only in landscape wide enough, unless the choice forces it', () => {
-    expect(spreadActive('auto', 1366, 1024, 4)).toBe(true);
-    expect(spreadActive('auto', 1024, 1366, 4)).toBe(false);
-    expect(spreadActive('auto', 899, 500, 4)).toBe(false);
-    expect(spreadActive('single', 1366, 1024, 4)).toBe(false);
-    expect(spreadActive('spread', 1024, 1366, 4)).toBe(true);
-    expect(spreadActive('spread', 1366, 1024, 1)).toBe(false);
-    expect(spreadActive('half', 1366, 1024, 4)).toBe(false);
+  it.each([
+    ['auto', 1366, 1024, 4, true],
+    ['auto', 1024, 1366, 4, false],
+    ['auto', 899, 500, 4, false],
+    ['auto', 900, 500, 4, true],
+    ['single', 1366, 1024, 4, false],
+    ['spread', 1024, 1366, 4, true],
+    ['spread', 1366, 1024, 1, false],
+    ['half', 1366, 1024, 4, false],
+  ] as const)('checks %s at %i × %i with %i pages', (choice, width, height, pages, expected) => {
+    expect(spreadActive(choice, width, height, pages)).toBe(expected);
   });
 
   it('starts every spread on an odd page', () => {
@@ -88,103 +91,35 @@ describe('pageDeltaForKey', () => {
 });
 
 describe('trackFinePointerMovement', () => {
-  it('recognizes genuine mouse and pen movement', () => {
-    expect(
-      trackFinePointerMovement(
-        { clientX: 15, clientY: 30, pointerType: 'mouse' },
-        {
-          clientX: 20,
-          clientY: 30,
-          pointerType: 'mouse',
-        },
-      ).moved,
-    ).toBe(true);
-    expect(
-      trackFinePointerMovement(
-        { clientX: 20, clientY: 30, pointerType: 'pen' },
-        {
-          clientX: 24,
-          clientY: 30,
-          pointerType: 'pen',
-        },
-      ).moved,
-    ).toBe(true);
-  });
+  const pointer = (pointerType: string, clientX: number) => ({ pointerType, clientX, clientY: 30 });
 
-  it('ignores stationary pointermove events and touch panning', () => {
-    expect(
-      trackFinePointerMovement(
-        { clientX: 20, clientY: 30, pointerType: 'mouse' },
-        {
-          clientX: 20,
-          clientY: 30,
-          pointerType: 'mouse',
-        },
-      ).moved,
-    ).toBe(false);
-    expect(
-      trackFinePointerMovement(
-        { clientX: 20, clientY: 30, pointerType: 'mouse' },
-        {
-          clientX: 60,
-          clientY: 80,
-          pointerType: 'touch',
-        },
-      ),
-    ).toEqual({ baseline: undefined, moved: false });
+  it.each([
+    ['mouse', 25, true],
+    ['pen', 24, true],
+    ['mouse', 20, false],
+  ] as const)('tracks %s moving from 20 to %i', (type, x, moved) => {
+    expect(trackFinePointerMovement(pointer(type, 20), pointer(type, x)).moved).toBe(moved);
   });
 
   it('accumulates successive sub-threshold moves until they qualify', () => {
-    let baseline = trackFinePointerMovement(undefined, {
-      clientX: 20,
-      clientY: 30,
-      pointerType: 'mouse',
-    }).baseline;
-
-    for (const clientX of [21, 22]) {
-      const tracking = trackFinePointerMovement(baseline, {
-        clientX,
-        clientY: 30,
-        pointerType: 'mouse',
-      });
-      expect(tracking.moved).toBe(false);
-      expect(tracking.baseline?.clientX).toBe(20);
+    let baseline = trackFinePointerMovement(undefined, pointer('mouse', 20)).baseline;
+    for (const x of [21, 22]) {
+      const tracking = trackFinePointerMovement(baseline, pointer('mouse', x));
+      expect(tracking).toEqual({ baseline: pointer('mouse', 20), moved: false });
       baseline = tracking.baseline;
     }
-
-    const tracking = trackFinePointerMovement(baseline, {
-      clientX: 23,
-      clientY: 30,
-      pointerType: 'mouse',
-    });
-    expect(tracking.moved).toBe(true);
-    expect(tracking.baseline?.clientX).toBe(23);
+    const moved = pointer('mouse', 23);
+    expect(trackFinePointerMovement(baseline, moved)).toEqual({ baseline: moved, moved: true });
   });
 
-  it('does not carry a touch or different fine-pointer baseline across modalities', () => {
-    const touchTracking = trackFinePointerMovement(
-      { clientX: 20, clientY: 30, pointerType: 'mouse' },
-      { clientX: 120, clientY: 130, pointerType: 'touch' },
-    );
-    expect(touchTracking).toEqual({ baseline: undefined, moved: false });
+  it('resets the baseline on touch panning and changes of pointer type', () => {
+    const touch = trackFinePointerMovement(pointer('mouse', 20), pointer('touch', 120));
+    expect(touch).toEqual({ baseline: undefined, moved: false });
 
-    const firstMouseTracking = trackFinePointerMovement(touchTracking.baseline, {
-      clientX: 120,
-      clientY: 130,
-      pointerType: 'mouse',
-    });
-    expect(firstMouseTracking.moved).toBe(false);
+    const mouse = trackFinePointerMovement(touch.baseline, pointer('mouse', 120));
+    expect(mouse).toEqual({ baseline: pointer('mouse', 120), moved: false });
 
-    const penTracking = trackFinePointerMovement(firstMouseTracking.baseline, {
-      clientX: 220,
-      clientY: 230,
-      pointerType: 'pen',
-    });
-    expect(penTracking.moved).toBe(false);
-    expect(penTracking.baseline).toEqual({
-      clientX: 220,
-      clientY: 230,
-      pointerType: 'pen',
-    });
+    const pen = pointer('pen', 220);
+    expect(trackFinePointerMovement(mouse.baseline, pen)).toEqual({ baseline: pen, moved: false });
   });
 });

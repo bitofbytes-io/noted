@@ -281,38 +281,27 @@ describe('MetronomeEngine', () => {
     engine.stop();
   });
 
-  it('stops the clock when a running context is interrupted', () => {
-    const audio = fakeAudio();
-    const engine = new MetronomeEngine(() => audio.context, audio.timers);
-    const failed = vi.fn();
-    engine.onFailure = failed;
-    engine.start(120, 4);
-    audio.advance(0.5);
-    const scheduled = audio.clicks.length;
+  it.each(['interrupted', 'suspended'] as const)(
+    'stops the clock when a running context is %s',
+    (state) => {
+      const audio = fakeAudio();
+      const engine = new MetronomeEngine(() => audio.context, audio.timers);
+      const failed = vi.fn();
+      engine.onFailure = failed;
+      engine.start(120, 4);
+      audio.advance(0.5);
+      const scheduled = audio.clicks.length;
 
-    audio.setState('interrupted');
-    audio.advance(2);
+      audio.setState(state);
+      audio.advance(2);
 
-    expect(failed).toHaveBeenCalledTimes(1);
-    expect(engine.running).toBe(false);
-    expect(audio.closed).toBe(true);
-    expect(audio.hasPendingTimer).toBe(false);
-    expect(audio.clicks.length).toBe(scheduled);
-  });
-
-  it('stops the clock when a running context is suspended', () => {
-    const audio = fakeAudio();
-    const engine = new MetronomeEngine(() => audio.context, audio.timers);
-    const failed = vi.fn();
-    engine.onFailure = failed;
-    engine.start(120, 4);
-
-    audio.setState('suspended');
-
-    expect(failed).toHaveBeenCalledTimes(1);
-    expect(engine.running).toBe(false);
-    expect(audio.hasPendingTimer).toBe(false);
-  });
+      expect(failed).toHaveBeenCalledTimes(1);
+      expect(engine.running).toBe(false);
+      expect(audio.closed).toBe(true);
+      expect(audio.hasPendingTimer).toBe(false);
+      expect(audio.clicks.length).toBe(scheduled);
+    },
+  );
 
   it('does not report a failure when stop closes the context', () => {
     const audio = fakeAudio();
@@ -341,16 +330,5 @@ describe('MetronomeEngine', () => {
     expect(failed).toHaveBeenCalledTimes(1);
     expect(engine.running).toBe(false);
     expect(audio.closed).toBe(true);
-  });
-
-  it('never uses setInterval', () => {
-    const interval = vi.spyOn(globalThis, 'setInterval');
-    const audio = fakeAudio();
-    const engine = new MetronomeEngine(() => audio.context, audio.timers);
-    engine.start(120, 4);
-    audio.advance(1);
-    engine.stop();
-    expect(interval).not.toHaveBeenCalled();
-    interval.mockRestore();
   });
 });

@@ -1,448 +1,278 @@
 import { ElementRef, QueryList } from '@angular/core';
-import { of } from 'rxjs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Piece, ReaderState } from '../../core/models';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PdfDocument } from './pdf-document.service';
 import {
-  createReaderComponent,
   destroyConstructedReaders,
-  layoutOf,
-  renderVisibleOf,
-  renderedPageOf,
-  renderedWidthsOf,
-  spyOnCanvasPublishing,
+  loadedReader,
+  pageMetrics,
+  ReaderOptions,
 } from './reader-testing';
 
-afterEach(destroyConstructedReaders);
+beforeEach(() => {
+  // Drive renders explicitly, without scheduled frames racing the assertions.
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  destroyConstructedReaders();
+  vi.useRealTimers();
+  localStorage.clear();
+});
+
+function queryList<T>(elements: T[]) {
+  const list = new QueryList<ElementRef<T>>();
+  list.reset(elements.map((element) => new ElementRef(element)));
+  return list;
+}
+
+function renderReader(options: ReaderOptions = { preference: 'single' }, count = 1) {
+  const { component, layout } = loadedReader(options);
+  const pdf: PdfDocument = Reflect.get(component, 'pdf');
+  const renderVisible = (): Promise<void> => Reflect.get(component, 'renderer').renderVisible();
+
+  function attachCanvases() {
+    const canvases = Array.from({ length: count }, () => document.createElement('canvas'));
+    const published = canvases.map((canvas) => {
+      const pages: number[] = [];
+      const drawImage = (source: HTMLCanvasElement) => pages.push(Number(source.dataset['page']));
+      vi.spyOn(canvas, 'getContext').mockReturnValue({
+        drawImage,
+      } as unknown as CanvasRenderingContext2D);
+      return pages;
+    });
+    Reflect.set(component, 'canvases', queryList(canvases));
+    return { canvases, published };
+  }
+
+  function draw(canvas: HTMLCanvasElement, page: number, width: number) {
+    canvas.width = width;
+    canvas.height = 200;
+    canvas.dataset['page'] = String(page);
+  }
+  const renderPage = vi
+    .spyOn(pdf, 'renderPage')
+    .mockImplementation(async (canvas, page, width) => draw(canvas, page, width));
+
+  function delayNextRender() {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => (finish = resolve));
+    renderPage.mockImplementationOnce((canvas, page, width) => {
+      draw(canvas, page, width);
+      return pending;
+    });
+    return finish;
+  }
+
+  return {
+    component,
+    layout,
+    pdf,
+    renderPage,
+    renderVisible,
+    delayNextRender,
+    attachCanvases,
+    ...attachCanvases(),
+  };
+}
 
 describe('ReaderComponent page rendering', () => {
-  it('caches a completed page render against its captured page request', async () => {
-    const component = createReaderComponent();
-    const canvas = document.createElement('canvas');
-    spyOnCanvasPublishing(canvas);
-    const canvases = new QueryList<ElementRef<HTMLCanvasElement>>();
-    canvases.reset([new ElementRef(canvas)]);
-    Reflect.set(component, 'canvases', canvases);
-    Reflect.set(component, 'stage', {
-      nativeElement: { clientWidth: 1024, clientHeight: 1366 },
-    });
-    Reflect.get(component, 'loading').set(false);
-
-    let finishFirstRender!: () => void;
-    const renderPage = vi
-      .spyOn(Reflect.get(component, 'pdf'), 'renderPage')
-      .mockReturnValueOnce(new Promise<void>((resolve) => (finishFirstRender = resolve)))
-      .mockResolvedValue(undefined);
-    const renderVisible = renderVisibleOf(component);
-
-    const firstRender = renderVisible();
-    Reflect.get(component, 'currentPage').set(2);
-    finishFirstRender();
-    await firstRender;
-
-    expect(renderedPageOf(component)).toBeUndefined();
+  it('discards a page that changed while its render was in flight', async () => {
+    const { component, renderPage, renderVisible, delayNextRender, published } = renderReader();
+    const finish = delayNextRender();
+    const first = renderVisible();
+    component.turnPage(1);
+    finish();
+    await first;
+    expect(published[0]).toEqual([]);
 
     await renderVisible();
     expect(renderPage.mock.calls.map((call) => call[1])).toEqual([1, 2]);
-    component.ngOnDestroy();
+    expect(published[0]).toEqual([2]);
   });
 
-  it('rerenders a page when returning to it on the shared page-mode canvas', async () => {
-    const component = createReaderComponent();
-    const canvas = document.createElement('canvas');
-    spyOnCanvasPublishing(canvas);
-    const canvases = new QueryList<ElementRef<HTMLCanvasElement>>();
-    canvases.reset([new ElementRef(canvas)]);
-    Reflect.set(component, 'canvases', canvases);
-    Reflect.set(component, 'stage', {
-      nativeElement: { clientWidth: 1024, clientHeight: 1366 },
-    });
-    Reflect.get(component, 'loading').set(false);
-    const renderPage = vi
-      .spyOn(Reflect.get(component, 'pdf'), 'renderPage')
-      .mockResolvedValue(undefined);
-    const renderVisible = renderVisibleOf(component);
-
+  it('reuses an unchanged page but redraws it after another page used its canvas', async () => {
+    const { component, renderPage, renderVisible, published } = renderReader();
     await renderVisible();
-    Reflect.get(component, 'currentPage').set(2);
     await renderVisible();
-    Reflect.get(component, 'currentPage').set(1);
+    component.turnPage(1);
+    await renderVisible();
+    component.turnPage(-1);
     await renderVisible();
 
     expect(renderPage.mock.calls.map((call) => call[1])).toEqual([1, 2, 1]);
-    expect(renderedPageOf(component)).toEqual({
-      pageNumber: 1,
-      span: 1,
-      columns: 1,
-      key: 1000,
-    });
-    component.ngOnDestroy();
+    expect(published[0]).toEqual([1, 2, 1]);
   });
 
-  it('publishes only the current page render to the visible canvas', async () => {
-    vi.useFakeTimers();
-    try {
-      const component = createReaderComponent();
-      const canvas = document.createElement('canvas');
-      const drawImage = spyOnCanvasPublishing(canvas);
-      const canvases = new QueryList<ElementRef<HTMLCanvasElement>>();
-      canvases.reset([new ElementRef(canvas)]);
-      Reflect.set(component, 'canvases', canvases);
-      Reflect.set(component, 'stage', {
-        nativeElement: { clientWidth: 1024, clientHeight: 1366 },
-      });
-      Reflect.get(component, 'loading').set(false);
-      Reflect.get(component, 'metrics').set([
-        { page: 1, ratio: 0.75 },
-        { page: 2, ratio: 0.75 },
-      ]);
+  it('keeps the canvas blank when a turn is reversed before rendering finishes', async () => {
+    const {
+      component,
+      canvases: [canvas],
+      renderVisible,
+      delayNextRender,
+      published,
+    } = renderReader();
+    await renderVisible();
+    expect(canvas.width).toBeGreaterThan(0);
+    expect(published[0]).toEqual([1]);
 
-      let finishSecondRender!: () => void;
-      vi.spyOn(Reflect.get(component, 'pdf'), 'renderPage').mockImplementation(
-        (...args: unknown[]) => {
-          const [target, pageNumber] = args as [HTMLCanvasElement, number];
-          target.width = 100;
-          target.height = 200;
-          target.dataset['page'] = String(pageNumber);
-          return pageNumber === 2
-            ? new Promise<void>((resolve) => (finishSecondRender = resolve))
-            : Promise.resolve();
-        },
+    component.turnPage(1);
+    expect(canvas.width).toBe(0);
+    const finish = delayNextRender();
+    const stale = renderVisible();
+    component.turnPage(-1);
+    finish();
+    await stale;
+    expect(canvas.width).toBe(0);
+    expect(published[0]).toEqual([1]);
+
+    await renderVisible();
+    expect(canvas.width).toBeGreaterThan(0);
+    expect(published[0]).toEqual([1, 1]);
+  });
+
+  it('renders each spread left to right into separate canvases', async () => {
+    const { component, renderPage, renderVisible, published } = renderReader(
+      { preference: 'spread' },
+      2,
+    );
+    await renderVisible();
+    // Each page gets half the stage, less the padding and the gap between them.
+    expect(renderPage.mock.calls.map((call) => call[2])).toEqual([667, 667]);
+    expect(published).toEqual([[1], [2]]);
+
+    component.turnPage(1);
+    await renderVisible();
+    expect(published).toEqual([
+      [1, 3],
+      [2, 4],
+    ]);
+  });
+
+  it('waits for the canvases to match the pages before rendering', async () => {
+    const { renderVisible, renderPage } = renderReader({ preference: 'spread' }, 1);
+    await renderVisible();
+    expect(renderPage).not.toHaveBeenCalled();
+  });
+
+  it('redraws the same pages at spread width after a full-width half turn', async () => {
+    // The short stage limits the height of both layouts equally.
+    const { component, renderPage, renderVisible, published } = renderReader(
+      { preference: 'half', height: 600 },
+      2,
+    );
+    component.turnPage(1);
+    await renderVisible();
+    expect(renderPage.mock.calls.map((call) => call[2])).toEqual([1342, 1342]);
+    expect(published).toEqual([[1], [2]]);
+
+    component.cycleSpread();
+    await renderVisible();
+    expect(renderPage.mock.calls.slice(2).map((call) => call[2])).toEqual([667, 667]);
+    expect(published).toEqual([
+      [1, 1],
+      [2, 2],
+    ]);
+  });
+
+  it.each([
+    [1000, 600, -100],
+    [600, 1000, 100],
+    [800, 800, 0],
+  ])(
+    'centers halves of %i and %i px and clears the shift on completion',
+    async (earlier, later, shift) => {
+      const { component, layout, renderPage, renderVisible } = renderReader(
+        { preference: 'half' },
+        2,
       );
-      const renderVisible = renderVisibleOf(component);
-
-      await renderVisible();
-      expect(canvas.width).toBe(100);
-      expect(drawImage.mock.calls.map((call) => call[0].dataset['page'])).toEqual(['1']);
-
-      component.turnPage(1);
-      expect(canvas.width).toBe(0);
-      const staleRender = renderVisible();
-      component.turnPage(-1);
-      finishSecondRender();
-      await staleRender;
-
-      expect(canvas.width).toBe(0);
-      expect(drawImage.mock.calls.map((call) => call[0].dataset['page'])).toEqual(['1']);
-
-      await renderVisible();
-      expect(canvas.width).toBe(100);
-      expect(drawImage.mock.calls.map((call) => call[0].dataset['page'])).toEqual(['1', '1']);
-      component.ngOnDestroy();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('does not cache a scroll render from the document superseded by reload', async () => {
-    vi.useFakeTimers();
-    try {
-      const checksum = 'a'.repeat(64);
-      const api = {
-        piece: vi.fn(() =>
-          of({
-            id: 'piece',
-            title: 'Reloaded score',
-            composer: '',
-            favorite: false,
-            status: 'playing',
-            sourceUrl: '',
-            listeningUrl: '',
-            notes: '',
-            aliases: '',
-            opus: '',
-            musicKey: '',
-            createdAt: '',
-            updatedAt: '',
-            pdf: {
-              originalFilename: 'score.pdf',
-              sizeBytes: 100,
-              checksumSha256: checksum,
-              pageCount: 1,
-              uploadedAt: '',
-              contentUrl: '/api/pieces/piece/pdf',
-            },
-            lastPlayedAt: null,
-          } satisfies Piece),
-        ),
-        readerState: vi.fn(() =>
-          of({
-            pieceId: 'piece',
-            pdfChecksumSha256: checksum,
-            mode: 'scroll',
-            lastPage: 1,
-            scrollPosition: 0,
-            zoom: 1,
-            scrollSpeed: 5,
-            scrollPaused: true,
-          } satisfies ReaderState),
-        ),
-        saveReaderState: vi.fn((_id: string, _state: ReaderState) => of({})),
-      };
-      const component = createReaderComponent(api);
-      const stageRect = { top: 0, bottom: 100, height: 100 } as DOMRect;
-      Reflect.set(component, 'stage', {
-        nativeElement: {
-          clientWidth: 200,
-          clientHeight: 100,
-          scrollHeight: 100,
-          scrollTop: 0,
-          getBoundingClientRect: () => stageRect,
-        },
+      renderPage.mockImplementation(async (canvas, page) => {
+        canvas.style.height = `${page === 1 ? earlier : later}px`;
       });
-      Reflect.set(component, 'pieceId', 'piece');
-      Reflect.get(component, 'loading').set(false);
-      Reflect.get(component, 'mode').set('scroll');
-
-      const scrollPage = () =>
-        new ElementRef({
-          clientWidth: 200,
-          getBoundingClientRect: () => ({ top: 0, bottom: 100 }) as DOMRect,
-        } as HTMLElement);
-      const oldPages = new QueryList<ElementRef<HTMLElement>>();
-      oldPages.reset([scrollPage()]);
-      const oldCanvas = document.createElement('canvas');
-      const oldCanvases = new QueryList<ElementRef<HTMLCanvasElement>>();
-      oldCanvases.reset([new ElementRef(oldCanvas)]);
-      Reflect.set(component, 'scrollPages', oldPages);
-      Reflect.set(component, 'canvases', oldCanvases);
-
-      let finishOldRender!: () => void;
-      const pdf = Reflect.get(component, 'pdf');
-      const renderPage = vi
-        .spyOn(pdf, 'renderPage')
-        .mockReturnValueOnce(new Promise<void>((resolve) => (finishOldRender = resolve)))
-        .mockResolvedValue(undefined);
-      vi.spyOn(pdf, 'load').mockResolvedValue([{ page: 1, ratio: 0.75 }]);
-      const renderVisible = renderVisibleOf(component);
-      const load = Reflect.get(component, 'load').bind(component) as () => Promise<void>;
-
-      const oldRender = renderVisible();
-      await load();
-      finishOldRender();
-
-      const newPages = new QueryList<ElementRef<HTMLElement>>();
-      newPages.reset([scrollPage()]);
-      const newCanvas = document.createElement('canvas');
-      const newCanvases = new QueryList<ElementRef<HTMLCanvasElement>>();
-      newCanvases.reset([new ElementRef(newCanvas)]);
-      Reflect.set(component, 'scrollPages', newPages);
-      Reflect.set(component, 'canvases', newCanvases);
-      await oldRender;
-
-      const renderedWidths = renderedWidthsOf(component);
-      expect(renderedWidths.has(1)).toBe(false);
-
+      component.turnPage(1);
       await renderVisible();
+      expect(layout.halfShift()).toBe(shift);
+      component.turnPage(1);
+      expect(layout.halfShift()).toBe(0);
+    },
+  );
+});
 
-      expect(renderPage).toHaveBeenCalledTimes(2);
-      expect(renderPage.mock.calls[1][0]).toBe(newCanvas);
-      expect(renderedWidths.get(1)).toBe(200);
-      Reflect.get(component, 'loading').set(true);
-      component.ngOnDestroy();
-      vi.clearAllTimers();
-    } finally {
-      vi.useRealTimers();
-    }
+describe('ReaderComponent scroll rendering', () => {
+  function scrollReader(count = 1) {
+    const reader = renderReader({ mode: 'scroll', pages: count, width: 200, height: 100 }, count);
+    const pages = Array.from({ length: count }, (_, index) => ({
+      top: index * 100,
+      clientWidth: 200,
+      getBoundingClientRect() {
+        return { top: this.top, bottom: this.top + 100 };
+      },
+    }));
+    Reflect.set(reader.component, 'scrollPages', queryList(pages));
+    return { ...reader, pages };
+  }
+
+  it('renders the replacement canvas even if the old document finishes after reload', async () => {
+    const { component, pdf, renderPage, renderVisible, delayNextRender, attachCanvases, canvases } =
+      scrollReader();
+    vi.spyOn(pdf, 'load').mockResolvedValue(pageMetrics(1));
+    const finish = delayNextRender();
+    const old = renderVisible();
+    component.reload();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pdf.load).toHaveBeenCalledOnce();
+    const replacement = attachCanvases().canvases[0];
+    finish();
+    await old;
+
+    expect(canvases[0].width).toBe(0);
+    await renderVisible();
+    await renderVisible();
+    expect(renderPage).toHaveBeenCalledTimes(2);
+    expect(renderPage.mock.calls[1][0]).toBe(replacement);
+    expect(replacement.width).toBe(200);
   });
 
   it('lets a slow scroll render finish while scrolling refreshes the visible pages', async () => {
-    const component = createReaderComponent();
-    const stageRect = { top: 0, bottom: 100, height: 100 } as DOMRect;
-    Reflect.set(component, 'stage', { nativeElement: { getBoundingClientRect: () => stageRect } });
-    let pageWidth = 200;
-    const pages = new QueryList<ElementRef<HTMLElement>>();
-    pages.reset([
-      new ElementRef({
-        get clientWidth() {
-          return pageWidth;
-        },
-        getBoundingClientRect: () => ({ top: 0, bottom: 100 }) as DOMRect,
-      } as HTMLElement),
-    ]);
-    const canvas = document.createElement('canvas');
-    const canvases = new QueryList<ElementRef<HTMLCanvasElement>>();
-    canvases.reset([new ElementRef(canvas)]);
-    Reflect.set(component, 'scrollPages', pages);
-    Reflect.set(component, 'canvases', canvases);
-    Reflect.get(component, 'loading').set(false);
-    Reflect.get(component, 'mode').set('scroll');
-    const finishes: (() => void)[] = [];
-    const renderPage = vi
-      .spyOn(Reflect.get(component, 'pdf'), 'renderPage')
-      .mockImplementation(() => new Promise<void>((resolve) => finishes.push(resolve)));
-    const renderVisible = renderVisibleOf(component);
-    const renderedWidths = renderedWidthsOf(component);
-
-    const slowRender = renderVisible();
+    const { renderPage, renderVisible, delayNextRender } = scrollReader();
+    const finish = delayNextRender();
+    const slow = renderVisible();
     for (let refresh = 0; refresh < 5; refresh++) await renderVisible();
-    expect(renderPage).toHaveBeenCalledTimes(1);
-    finishes[0]();
-    await slowRender;
-    expect(renderedWidths.get(1)).toBe(200);
+    expect(renderPage).toHaveBeenCalledOnce();
+    finish();
+    await slow;
+    await renderVisible();
+    expect(renderPage).toHaveBeenCalledOnce();
+  });
 
-    renderedWidths.clear();
-    const narrowRender = renderVisible();
-    pageWidth = 180;
-    const resizedRender = renderVisible();
-    expect(renderPage.mock.calls.map((call) => call[2])).toEqual([200, 200, 180]);
-    finishes[1]();
-    finishes[2]();
-    await Promise.all([narrowRender, resizedRender]);
-    expect(renderedWidths.get(1)).toBe(180);
-    component.ngOnDestroy();
+  it('keeps the resized canvas when the previous render finishes during resize', async () => {
+    const { renderPage, renderVisible, delayNextRender, pages, canvases } = scrollReader();
+    const finish = delayNextRender();
+    const old = renderVisible();
+    pages[0].clientWidth = 180;
+    const finishResized = delayNextRender();
+    const resized = renderVisible();
+    finish();
+    finishResized();
+    await Promise.all([old, resized]);
+    await renderVisible();
+
+    expect(renderPage.mock.calls.map((call) => call[2])).toEqual([200, 180]);
+    expect(canvases[0].width).toBe(180);
   });
 
   it('evicts distant scroll canvases and renders them again when they return', async () => {
-    const component = createReaderComponent();
-    const stageRect = { top: 0, bottom: 100, height: 100 } as DOMRect;
-    const stage = {
-      nativeElement: {
-        getBoundingClientRect: () => stageRect,
-      },
-    };
-    const firstPage = {
-      nativeElement: {
-        clientWidth: 200,
-        getBoundingClientRect: () => ({ top: 0, bottom: 100 }) as DOMRect,
-      },
-    };
-    let secondTop = 400;
-    const secondPage = {
-      nativeElement: {
-        clientWidth: 200,
-        getBoundingClientRect: () => ({ top: secondTop, bottom: secondTop + 100 }) as DOMRect,
-      },
-    };
-    const pages = new QueryList<ElementRef<HTMLElement>>();
-    pages.reset([
-      firstPage as unknown as ElementRef<HTMLElement>,
-      secondPage as unknown as ElementRef<HTMLElement>,
-    ]);
-    const firstCanvas = document.createElement('canvas');
-    const secondCanvas = document.createElement('canvas');
-    secondCanvas.width = 1200;
-    secondCanvas.height = 1600;
-    const canvases = new QueryList<ElementRef<HTMLCanvasElement>>();
-    canvases.reset([new ElementRef(firstCanvas), new ElementRef(secondCanvas)]);
-    Reflect.set(component, 'stage', stage);
-    Reflect.set(component, 'scrollPages', pages);
-    Reflect.set(component, 'canvases', canvases);
-    Reflect.get(component, 'loading').set(false);
-    Reflect.get(component, 'mode').set('scroll');
-    const renderedWidths = renderedWidthsOf(component);
-    renderedWidths.set(2, 200);
-    const renderPage = vi
-      .spyOn(Reflect.get(component, 'pdf'), 'renderPage')
-      .mockResolvedValue(undefined);
-    const renderVisible = renderVisibleOf(component);
-
+    const { renderPage, renderVisible, pages, canvases } = scrollReader(2);
     await renderVisible();
+    expect(canvases[1].width).toBe(200);
 
-    expect(secondCanvas.width).toBe(0);
-    expect(secondCanvas.height).toBe(0);
-    expect(renderedWidths.has(2)).toBe(false);
-
-    secondTop = 100;
+    pages[1].top = 400;
     await renderVisible();
+    expect(canvases[1].width).toBe(0);
+    expect(canvases[1].height).toBe(0);
 
-    expect(renderPage.mock.calls.some((call) => call[1] === 2)).toBe(true);
-    expect(renderedWidths.get(2)).toBe(200);
-    component.ngOnDestroy();
-  });
-});
-
-describe('ReaderComponent half turns with mixed page heights', () => {
-  afterEach(() => localStorage.clear());
-
-  /** Renders a half turn whose pages draw at the given CSS heights. */
-  async function renderHalfTurn(heights: Record<number, number>) {
-    const component = createReaderComponent();
-    Reflect.get(component, 'metrics').set(
-      Array.from({ length: 3 }, (_, i) => ({ page: i + 1, ratio: 0.75 })),
-    );
-    layoutOf(component).viewport.set({ width: 1366, height: 1024 });
-    layoutOf(component).spreadPreference.set('half');
-    Reflect.get(component, 'loading').set(false);
-    Reflect.set(component, 'stage', { nativeElement: { clientWidth: 1366, clientHeight: 1024 } });
-    const pair = [document.createElement('canvas'), document.createElement('canvas')];
-    pair.forEach(spyOnCanvasPublishing);
-    const canvases = new QueryList<ElementRef<HTMLCanvasElement>>();
-    canvases.reset(pair.map((canvas) => new ElementRef(canvas)));
-    Reflect.set(component, 'canvases', canvases);
-    vi.spyOn(Reflect.get(component, 'pdf'), 'renderPage').mockImplementation(
-      async (...args: unknown[]) => {
-        const [canvas, page] = args as [HTMLCanvasElement, number];
-        canvas.style.height = `${heights[page]}px`;
-      },
-    );
-    const renderVisible = renderVisibleOf(component);
-    component.turnPage(1);
+    pages[1].top = 100;
     await renderVisible();
-    return { component, shift: () => layoutOf(component).halfShift() as number };
-  }
-
-  it('centers the halves of a tall page and a short one on the same line', async () => {
-    // Centered on one line, the pair spans 300 px above it and 500 px below: 100 px off center.
-    const { component, shift } = await renderHalfTurn({ 1: 1000, 2: 600 });
-    expect(shift()).toBe(-100);
-    component.ngOnDestroy();
-  });
-
-  it('shifts the other way when the later page is the taller one', async () => {
-    const { component, shift } = await renderHalfTurn({ 1: 600, 2: 1000 });
-    expect(shift()).toBe(100);
-    component.ngOnDestroy();
-  });
-
-  it('needs no shift when both pages are the same height', async () => {
-    const { component, shift } = await renderHalfTurn({ 1: 800, 2: 800 });
-    expect(shift()).toBe(0);
-    component.ngOnDestroy();
-  });
-
-  it('drops the shift as soon as the turn completes', async () => {
-    const { component, shift } = await renderHalfTurn({ 1: 1000, 2: 600 });
-    component.turnPage(1);
-    expect(shift()).toBe(0);
-    component.ngOnDestroy();
-  });
-});
-
-describe('ReaderComponent half turn to spread render cache', () => {
-  afterEach(() => localStorage.clear());
-
-  it('redraws pages 1–2 for the spread after drawing them for a half turn', async () => {
-    const component = createReaderComponent();
-    Reflect.get(component, 'metrics').set(
-      Array.from({ length: 4 }, (_, i) => ({ page: i + 1, ratio: 1.4 })),
-    );
-    // Landscape and short enough that one column and two columns share a box key.
-    layoutOf(component).viewport.set({ width: 1366, height: 600 });
-    layoutOf(component).spreadPreference.set('half');
-    Reflect.get(component, 'loading').set(false);
-    Reflect.set(component, 'stage', { nativeElement: { clientWidth: 1366, clientHeight: 600 } });
-    const canvases = new QueryList<ElementRef<HTMLCanvasElement>>();
-    const pair = [document.createElement('canvas'), document.createElement('canvas')];
-    pair.forEach(spyOnCanvasPublishing);
-    canvases.reset(pair.map((canvas) => new ElementRef(canvas)));
-    Reflect.set(component, 'canvases', canvases);
-    const renderPage = vi
-      .spyOn(Reflect.get(component, 'pdf'), 'renderPage')
-      .mockResolvedValue(undefined);
-    const renderVisible = renderVisibleOf(component);
-
-    component.turnPage(1);
-    await renderVisible();
-    expect(renderPage).toHaveBeenCalledTimes(2);
-    expect(renderedPageOf(component)).toMatchObject({ pageNumber: 1, columns: 1 });
-
-    // Cycling Half turn -> Auto shows the same pages 1–2, now as a spread.
-    component.cycleSpread();
-    expect(renderedPageOf(component)).toBeUndefined();
-    expect(layoutOf(component).visiblePages()).toEqual([1, 2]);
-    await renderVisible();
-    expect(renderPage).toHaveBeenCalledTimes(4);
-    expect(renderedPageOf(component)).toMatchObject({ pageNumber: 1, columns: 2 });
-    component.ngOnDestroy();
+    expect(renderPage.mock.calls.map((call) => call[1])).toEqual([1, 2, 2]);
+    expect(canvases[1].width).toBe(200);
   });
 });
