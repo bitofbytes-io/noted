@@ -81,8 +81,9 @@ export class PrepareTransfer {
           store.preview.renderer.releaseDisplayRaster();
           store.preview.reconcileKeys();
           this.replaceID = undefined;
+        } else {
+          store.selected.set(Math.min(oldCount, next.manifest.pages.length - 1));
         }
-        store.selected.set(Math.min(oldCount, store.draft()!.manifest.pages.length - 1));
         if (stayOnSource)
           added.push({ filename: file.name, match: imslpFileMatch(file.name, chosen) });
       }
