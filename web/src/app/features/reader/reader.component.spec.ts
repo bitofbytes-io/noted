@@ -60,6 +60,7 @@ describe('ReaderComponent metronome overlay', () => {
     const button = overlay.appendChild(document.createElement('button'));
 
     tapAt(component, button, 1200);
+    expect(layout.visiblePages()).toEqual([2]);
     tapAt(component, button, 100);
     expect(layout.visiblePages()).toEqual([2]);
   });

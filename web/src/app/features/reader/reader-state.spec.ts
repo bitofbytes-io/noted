@@ -38,13 +38,15 @@ describe('ReaderComponent reader state', () => {
     });
   });
 
-  it('asks for a reload after a PDF checksum conflict', () => {
+  it('asks for a reload and stops saving after a PDF checksum conflict', () => {
     const { component, saveReaderState } = loadedReader({ mode: 'scroll', paused: false });
     saveReaderState.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409 })));
 
     component.togglePause();
-
     expect(Reflect.get(component, 'error')()).toContain('Reload');
+
+    component.togglePause();
+    expect(saveReaderState).toHaveBeenCalledOnce();
   });
 
   it('saves immediately when auto-scroll pauses or the reader mode changes', async () => {
