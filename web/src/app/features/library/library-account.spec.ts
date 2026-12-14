@@ -1,10 +1,7 @@
-import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiService } from '../../core/api.service';
 import { Session, ShortcutToken, ShortcutTokenCreated } from '../../core/models';
-import { LibraryComponent } from './library.component';
+import { libraryFixture } from './library-testing';
 
 const TOKEN = 'pR8xQ2nVf7Lw0mKaZc4HtYe9BjUs1GdNoI3vXb6Fq5E';
 const REPLACEMENT = 'Zz9yXw8vUt7sRq6pOn5mLk4jIh3gFe2dCb1aZz9yXw8';
@@ -37,10 +34,6 @@ describe('LibraryComponent account dialog', () => {
     };
     const api = {
       session: vi.fn(() => of(session)),
-      imports: vi.fn(() => of([])),
-      preferences: vi.fn(() => of({ libraryFilter: 'current' })),
-      pieceSummaries: vi.fn(() => of([])),
-      continuePiece: vi.fn(() => of(null)),
       logout: vi.fn(() => of(undefined)),
       shortcutToken: vi.fn(() => of(status)),
       createShortcutToken: vi.fn(() => {
@@ -53,29 +46,8 @@ describe('LibraryComponent account dialog', () => {
         return of(undefined);
       }),
     };
-    await TestBed.configureTestingModule({
-      imports: [LibraryComponent],
-      providers: [
-        provideRouter([]),
-        {
-          provide: ActivatedRoute,
-          useValue: { snapshot: { queryParamMap: convertToParamMap({}) } },
-        },
-        { provide: ApiService, useValue: api },
-      ],
-    }).compileComponents();
-    const fixture = TestBed.createComponent(LibraryComponent);
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    const root = fixture.nativeElement as HTMLElement;
+    const { fixture, root, render } = await libraryFixture({ api });
     const dialog = root.querySelector('dialog.account') as HTMLDialogElement;
-    dialog.showModal = vi.fn();
-    dialog.close = vi.fn(() => dialog.dispatchEvent(new Event('close')));
-    const render = async () => {
-      await fixture.whenStable();
-      fixture.detectChanges();
-    };
     const buttons = (scope: ParentNode = dialog) =>
       [...scope.querySelectorAll('button')] as HTMLButtonElement[];
     const button = (label: string, scope: ParentNode = dialog) =>
@@ -270,14 +242,13 @@ describe('LibraryComponent account dialog', () => {
     const { fixture, dialog, open, text, button } = await setup({
       created: [{ token: TOKEN, createdAt: '2026-10-01T09:00:00Z' }],
     });
-    const component = fixture.componentInstance;
     const settle = async () => {
       await vi.advanceTimersByTimeAsync(0);
       fixture.detectChanges();
     };
     void open();
     await settle();
-    void component.createShortcut();
+    button('Set up on this iPad')!.click();
     await settle();
 
     button('Copy')!.click();

@@ -3,6 +3,7 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { Observable, Subject, of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiService } from '../../core/api.service';
+import { PieceSummary } from '../../core/models';
 import { testPiece } from './library-testing';
 import { LibraryStore } from './library.store';
 
@@ -11,7 +12,7 @@ describe('LibraryStore', () => {
 
   function setup(
     preferences: Observable<unknown>,
-    pieces = [
+    pieces: Observable<PieceSummary[]> = of([
       testPiece({ id: 'humoresque', title: 'Humoresque', composer: 'Antonín Dvořák' }),
       testPiece({
         id: 'shelved',
@@ -19,12 +20,12 @@ describe('LibraryStore', () => {
         composer: 'Erik Satie',
         status: 'shelved',
       }),
-    ],
+    ]),
   ) {
     const api = {
       preferences: vi.fn(() => preferences),
       savePreferences: vi.fn((value: unknown) => of(value)),
-      pieceSummaries: vi.fn(() => of(pieces)),
+      pieceSummaries: vi.fn(() => pieces),
       continuePiece: vi.fn(() => of(null)),
     };
     TestBed.configureTestingModule({
@@ -40,6 +41,25 @@ describe('LibraryStore', () => {
     });
     return { api, store: TestBed.inject(LibraryStore) };
   }
+
+  it('cancels a superseded load and keeps the newer rows', async () => {
+    const stale = new Subject<PieceSummary[]>();
+    const { api, store } = setup(of({}), stale);
+    expect(stale.observed).toBe(true);
+
+    const latest = new Subject<PieceSummary[]>();
+    api.pieceSummaries.mockReturnValueOnce(latest);
+    const loading = store.load();
+    expect(stale.observed).toBe(false);
+
+    const piece = testPiece({ id: 'latest', title: 'Latest result' });
+    latest.next([piece]);
+    latest.complete();
+    await loading;
+    stale.next([testPiece({ id: 'stale', title: 'Stale result' })]);
+    stale.complete();
+    expect(store.visible()).toEqual([piece]);
+  });
 
   it('filters the loaded library as the query changes, without asking the server again', async () => {
     const { api, store } = setup(of({ libraryFilter: 'current', librarySort: 'title' }));
@@ -70,6 +90,30 @@ describe('LibraryStore', () => {
       [{ librarySort: 'title' }],
       [{ libraryFilter: 'shelved' }],
     ]);
+  });
+
+  it('lists the loaded pieces if preferences fail after choosing the defaults', async () => {
+    const remembered = new Subject<unknown>();
+    const { api, store } = setup(remembered);
+    await store.chooseFilter('current');
+    await store.chooseSort('title');
+    expect(api.pieceSummaries).toHaveBeenCalledTimes(1);
+    expect(store.loading()).toBe(true);
+
+    remembered.error(new Error('offline'));
+    expect(store.loading()).toBe(false);
+    expect(store.visible().map((piece) => piece.id)).toEqual(['humoresque']);
+  });
+
+  it('applies the remembered sort when only the filter was chosen early', async () => {
+    const remembered = new Subject<unknown>();
+    const { api, store } = setup(remembered);
+    await store.chooseFilter('all');
+    remembered.next({ libraryFilter: 'favorites', librarySort: 'composer' });
+    remembered.complete();
+    expect(store.filter()).toBe('all');
+    expect(store.sort()).toBe('composer');
+    expect(api.savePreferences.mock.calls).toEqual([[{ libraryFilter: 'all' }]]);
   });
 
   it('saves rapid filter choices one at a time, ending on the latest', async () => {
