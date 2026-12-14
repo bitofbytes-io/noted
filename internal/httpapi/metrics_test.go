@@ -1,10 +1,8 @@
 package httpapi
 
 import (
-	"bytes"
 	"context"
 	"io"
-	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -68,23 +66,7 @@ func TestMetricsLabelRoutePatternsAndCountDomainEvents(t *testing.T) {
 	if code := serve(router, shortcutUpload(t, token, "score.pdf", "application/pdf", "%PDF-1.7")).Code; code != http.StatusCreated {
 		t.Fatalf("shortcut upload = %d, want 201", code)
 	}
-	body := &bytes.Buffer{}
-	form := multipart.NewWriter(body)
-	if err := form.WriteField("revision", "1"); err != nil {
-		t.Fatal(err)
-	}
-	file, err := form.CreateFormFile("file", "score.pdf")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := io.WriteString(file, "%PDF-1.7"); err != nil {
-		t.Fatal(err)
-	}
-	if err := form.Close(); err != nil {
-		t.Error(err)
-	}
-	request := httptest.NewRequest(http.MethodPost, "/api/imports/"+testPieceID+"/sources", body)
-	request.Header.Set("Content-Type", form.FormDataContentType())
+	request := draftRequest(t, testDraftPath+"/sources", 1, []byte("%PDF-1.7"))
 	// fakeShortcutBackend has no import backend, so the upload fails with 503.
 	if code := serve(router, request).Code; code != http.StatusServiceUnavailable {
 		t.Fatalf("source upload = %d, want 503", code)
@@ -113,7 +95,7 @@ func TestMetricsLabelRoutePatternsAndCountDomainEvents(t *testing.T) {
 	if strings.Contains(output, `noted_uploads_total{kind="shortcut",result="rejected"} 1`) {
 		t.Error("rejected shortcut token counted as an upload")
 	}
-	for _, leaked := range []string{testPieceID, otherPieceID, "no-such-route", "/api/health", "/api/ready", `route="/metrics"`} {
+	for _, leaked := range []string{testPieceID, otherPieceID, testDraftID, "no-such-route", "/api/health", "/api/ready", `route="/metrics"`} {
 		if strings.Contains(output, leaked) {
 			t.Errorf("metrics contain %q", leaked)
 		}

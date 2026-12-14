@@ -3,8 +3,12 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"mime/multipart"
 	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"strings"
+	"testing"
 	"time"
 
 	"github.com/bitofbytes-io/noted/internal/app"
@@ -16,13 +20,40 @@ import (
 const testPieceID = "4f607127-fb97-4b22-90f5-1b9bec77b739"
 const testUserID = "db53bb2a-b720-407a-8941-cd4459f69e79"
 const testAllowedOrigin = "https://noted.example.test"
+const testDraftID = "00000000-0000-4000-8000-000000000001"
+const testDraftPath = "/api/imports/" + testDraftID
+
+func serve(router http.Handler, request *http.Request) *httptest.ResponseRecorder {
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	return response
+}
+
+func draftRequest(t *testing.T, path string, revision int64, pdf []byte) *http.Request {
+	t.Helper()
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	if err := form.WriteField("revision", strconv.FormatInt(revision, 10)); err != nil {
+		t.Fatal(err)
+	}
+	file, err := form.CreateFormFile("file", "score.pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Write(pdf); err != nil {
+		t.Fatal(err)
+	}
+	if err := form.Close(); err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPost, path, &body)
+	request.Header.Set("Content-Type", form.FormDataContentType())
+	return request
+}
 
 type fakeBackend struct {
-	listQuery    string
-	listFavorite *bool
+	listOptions  app.ListOptions
 	listUserID   string
-	listStatuses []string
-	listSort     string
 	listCalls    int
 	summaryCalls int
 	summaries    []app.PieceSummary
@@ -52,14 +83,12 @@ type fakeBackend struct {
 }
 
 func (fake *fakeBackend) ListPieces(_ context.Context, userID string, options app.ListOptions) ([]app.Piece, error) {
-	fake.listUserID, fake.listQuery, fake.listFavorite = userID, options.Query, options.Favorite
-	fake.listStatuses, fake.listSort = options.Statuses, options.Sort
+	fake.listUserID, fake.listOptions = userID, options
 	fake.listCalls++
 	return []app.Piece{}, nil
 }
 func (fake *fakeBackend) ListPieceSummaries(_ context.Context, userID string, options app.ListOptions) ([]app.PieceSummary, error) {
-	fake.listUserID, fake.listQuery, fake.listFavorite = userID, options.Query, options.Favorite
-	fake.listStatuses, fake.listSort = options.Statuses, options.Sort
+	fake.listUserID, fake.listOptions = userID, options
 	fake.summaryCalls++
 	if fake.summaries == nil {
 		return []app.PieceSummary{}, nil

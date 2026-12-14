@@ -47,11 +47,7 @@ func (h *Handler) listImports(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d, err := b.ListImports(r.Context(), currentUser(r).ID)
-	if err != nil {
-		handleError(w, err)
-		return
-	}
-	writeJSON(w, 200, d)
+	writeResult(w, http.StatusOK, d, err)
 }
 func (h *Handler) createImport(w http.ResponseWriter, r *http.Request) {
 	b, ok := h.importBackend(w)
@@ -64,11 +60,7 @@ func (h *Handler) createImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d, err := b.CreateImport(r.Context(), currentUser(r).ID, input)
-	if err != nil {
-		handleError(w, err)
-		return
-	}
-	writeJSON(w, 201, d)
+	writeResult(w, http.StatusCreated, d, err)
 }
 func (h *Handler) getImport(w http.ResponseWriter, r *http.Request) {
 	b, ok := h.importBackend(w)
@@ -80,11 +72,7 @@ func (h *Handler) getImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d, err := b.GetImport(r.Context(), currentUser(r).ID, id)
-	if err != nil {
-		handleError(w, err)
-		return
-	}
-	writeJSON(w, 200, d)
+	writeResult(w, http.StatusOK, d, err)
 }
 func (h *Handler) updateImport(w http.ResponseWriter, r *http.Request) {
 	b, ok := h.importBackend(w)
@@ -101,11 +89,7 @@ func (h *Handler) updateImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d, err := b.UpdateImport(r.Context(), currentUser(r).ID, id, input)
-	if err != nil {
-		handleError(w, err)
-		return
-	}
-	writeJSON(w, 200, d)
+	writeResult(w, http.StatusOK, d, err)
 }
 func (h *Handler) deleteImport(w http.ResponseWriter, r *http.Request) {
 	b, ok := h.importBackend(w)
@@ -161,19 +145,11 @@ func (h *Handler) importUpload(w http.ResponseWriter, r *http.Request, final boo
 	reader := &hardLimitReader{reader: file, left: h.maxUploadBytes}
 	if final {
 		p, err := b.FinalizeImport(r.Context(), currentUser(r).ID, id, revision, reader)
-		if err != nil {
-			handleError(w, err)
-			return
-		}
-		writeJSON(w, 200, p)
+		writeResult(w, http.StatusOK, p, err)
 		return
 	}
 	d, err := b.UploadImportSource(r.Context(), currentUser(r).ID, id, importFilename(header), revision, reader)
-	if err != nil {
-		handleError(w, err)
-		return
-	}
-	writeJSON(w, 201, d)
+	writeResult(w, http.StatusCreated, d, err)
 }
 func (h *Handler) uploadImportSource(w http.ResponseWriter, r *http.Request) {
 	h.importUpload(w, r, false)

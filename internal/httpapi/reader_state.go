@@ -12,11 +12,7 @@ func (h *Handler) getReaderState(writer http.ResponseWriter, request *http.Reque
 		return
 	}
 	state, err := h.backend.GetReaderState(request.Context(), currentUser(request).ID, id)
-	if err != nil {
-		handleError(writer, err)
-		return
-	}
-	writeJSON(writer, http.StatusOK, state)
+	writeResult(writer, http.StatusOK, state, err)
 }
 
 func (h *Handler) putReaderState(writer http.ResponseWriter, request *http.Request) {
@@ -30,9 +26,5 @@ func (h *Handler) putReaderState(writer http.ResponseWriter, request *http.Reque
 		return
 	}
 	state, err := h.backend.PutReaderState(request.Context(), currentUser(request).ID, id, state)
-	if err != nil {
-		handleError(writer, err)
-		return
-	}
-	writeJSON(writer, http.StatusOK, state)
+	writeResult(writer, http.StatusOK, state, err)
 }

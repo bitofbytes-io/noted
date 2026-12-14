@@ -64,11 +64,7 @@ func (h *Handler) shortcutTokenStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	status, err := tokens.ShortcutTokenStatus(r.Context(), currentUser(r).ID)
-	if err != nil {
-		handleError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, status)
+	writeResult(w, http.StatusOK, status, err)
 }
 
 // createShortcutToken creates or replaces the token. Its plaintext is in this
@@ -80,11 +76,7 @@ func (h *Handler) createShortcutToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token, createdAt, err := tokens.CreateShortcutToken(r.Context(), currentUser(r).ID)
-	if err != nil {
-		handleError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, map[string]any{"token": token, "createdAt": createdAt})
+	writeResult(w, http.StatusCreated, map[string]any{"token": token, "createdAt": createdAt}, err)
 }
 
 func (h *Handler) deleteShortcutToken(w http.ResponseWriter, r *http.Request) {

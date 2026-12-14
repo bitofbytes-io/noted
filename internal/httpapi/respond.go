@@ -67,14 +67,18 @@ func handleError(writer http.ResponseWriter, err error) {
 }
 
 func writeError(writer http.ResponseWriter, status int, message string) {
-	writeJSONStatus(writer, status, map[string]string{"error": message})
+	writeJSON(writer, status, map[string]string{"error": message})
+}
+
+func writeResult(writer http.ResponseWriter, status int, value any, err error) {
+	if err != nil {
+		handleError(writer, err)
+		return
+	}
+	writeJSON(writer, status, value)
 }
 
 func writeJSON(writer http.ResponseWriter, status int, body any) {
-	writeJSONStatus(writer, status, body)
-}
-
-func writeJSONStatus(writer http.ResponseWriter, status int, body any) {
 	writer.Header().Set("Content-Type", "application/json")
 	writer.WriteHeader(status)
 	if err := json.NewEncoder(writer).Encode(body); err != nil {

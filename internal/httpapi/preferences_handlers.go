@@ -29,11 +29,7 @@ func (h *Handler) getPreferences(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	preferences, err := backend.GetPreferences(r.Context(), currentUser(r).ID)
-	if err != nil {
-		handleError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, preferences)
+	writeResult(w, http.StatusOK, preferences, err)
 }
 
 func (h *Handler) putPreferences(w http.ResponseWriter, r *http.Request) {
@@ -48,9 +44,5 @@ func (h *Handler) putPreferences(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	preferences, err := backend.PutPreferences(r.Context(), currentUser(r).ID, patch)
-	if err != nil {
-		handleError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, preferences)
+	writeResult(w, http.StatusOK, preferences, err)
 }

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"net/url"
 	"strconv"
 
 	"github.com/bitofbytes-io/noted/internal/app"
@@ -9,59 +10,50 @@ import (
 	"github.com/google/uuid"
 )
 
-func (h *Handler) listPieces(writer http.ResponseWriter, request *http.Request) {
-	options := app.ListOptions{Query: request.URL.Query().Get("q")}
-	if value := request.URL.Query().Get("favorite"); value != "" {
-		parsed, err := strconv.ParseBool(value)
+func parsePieceFilters(query url.Values) (app.ListOptions, error) {
+	options := app.ListOptions{Query: query.Get("q")}
+	if value := query.Get("favorite"); value != "" {
+		favorite, err := strconv.ParseBool(value)
 		if err != nil {
-			writeError(writer, http.StatusBadRequest, "favorite must be true or false")
-			return
+			return app.ListOptions{}, &app.ValidationError{Message: "favorite must be true or false"}
 		}
-		options.Favorite = &parsed
+		options.Favorite = &favorite
 	}
 	var err error
-	options.Statuses, err = app.ParseStatusFilter(request.URL.Query().Get("status"), options.Query)
+	options.Statuses, err = app.ParseStatusFilter(query.Get("status"), options.Query)
+	return options, err
+}
+
+func (h *Handler) listPieces(writer http.ResponseWriter, request *http.Request) {
+	query := request.URL.Query()
+	options, err := parsePieceFilters(query)
 	if err != nil {
 		handleError(writer, err)
 		return
 	}
-	options.Sort, err = app.ParseSort(request.URL.Query().Get("sort"))
+	options.Sort, err = app.ParseSort(query.Get("sort"))
 	if err != nil {
 		handleError(writer, err)
 		return
 	}
 	// The library loads summaries once and filters them itself; fields=summary
 	// leaves out the notes and adds each piece's folded search text.
-	switch request.URL.Query().Get("fields") {
+	switch query.Get("fields") {
 	case "":
+		pieces, err := h.backend.ListPieces(request.Context(), currentUser(request).ID, options)
+		writeResult(writer, http.StatusOK, pieces, err)
 	case "summary":
 		summaries, err := h.backend.ListPieceSummaries(request.Context(), currentUser(request).ID, options)
-		if err != nil {
-			handleError(writer, err)
-			return
-		}
-		writeJSON(writer, http.StatusOK, summaries)
-		return
+		writeResult(writer, http.StatusOK, summaries, err)
 	default:
 		writeError(writer, http.StatusBadRequest, "fields must be summary")
-		return
 	}
-	pieces, err := h.backend.ListPieces(request.Context(), currentUser(request).ID, options)
-	if err != nil {
-		handleError(writer, err)
-		return
-	}
-	writeJSON(writer, http.StatusOK, pieces)
 }
 
 // continuePiece answers {"piece": null} when nothing was played recently.
 func (h *Handler) continuePiece(writer http.ResponseWriter, request *http.Request) {
 	piece, err := h.backend.ContinuePiece(request.Context(), currentUser(request).ID)
-	if err != nil {
-		handleError(writer, err)
-		return
-	}
-	writeJSON(writer, http.StatusOK, map[string]*app.Piece{"piece": piece})
+	writeResult(writer, http.StatusOK, map[string]*app.Piece{"piece": piece}, err)
 }
 
 func (h *Handler) getPiece(writer http.ResponseWriter, request *http.Request) {
@@ -70,11 +62,7 @@ func (h *Handler) getPiece(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 	piece, err := h.backend.GetPiece(request.Context(), currentUser(request).ID, id)
-	if err != nil {
-		handleError(writer, err)
-		return
-	}
-	writeJSON(writer, http.StatusOK, piece)
+	writeResult(writer, http.StatusOK, piece, err)
 }
 
 func (h *Handler) createPiece(writer http.ResponseWriter, request *http.Request) {
@@ -103,11 +91,7 @@ func (h *Handler) updatePiece(writer http.ResponseWriter, request *http.Request)
 		return
 	}
 	piece, err := h.backend.UpdatePiece(request.Context(), currentUser(request).ID, id, patch)
-	if err != nil {
-		handleError(writer, err)
-		return
-	}
-	writeJSON(writer, http.StatusOK, piece)
+	writeResult(writer, http.StatusOK, piece, err)
 }
 
 func (h *Handler) deletePiece(writer http.ResponseWriter, request *http.Request) {

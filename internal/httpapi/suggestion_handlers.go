@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 
 	"github.com/bitofbytes-io/noted/internal/app"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -20,17 +19,7 @@ func (h *Handler) suggestPieces(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 503, "similar matches unavailable")
 		return
 	}
-	options := app.ListOptions{Query: r.URL.Query().Get("q")}
-	if value := r.URL.Query().Get("favorite"); value != "" {
-		favorite, err := strconv.ParseBool(value)
-		if err != nil {
-			writeError(w, 400, "favorite must be true or false")
-			return
-		}
-		options.Favorite = &favorite
-	}
-	var err error
-	options.Statuses, err = app.ParseStatusFilter(r.URL.Query().Get("status"), options.Query)
+	options, err := parsePieceFilters(r.URL.Query())
 	if err != nil {
 		handleError(w, err)
 		return
@@ -46,9 +35,5 @@ func (h *Handler) suggestPieces(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 503, "similar matches temporarily unavailable; try again shortly")
 		return
 	}
-	if err != nil {
-		handleError(w, err)
-		return
-	}
-	writeJSON(w, 200, pieces)
+	writeResult(w, http.StatusOK, pieces, err)
 }

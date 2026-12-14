@@ -106,7 +106,8 @@ func TestIntegrationShortcutImportEndToEnd(t *testing.T) {
 				t.Fatal("re-share draft read failed")
 			}
 		}
-		response = serve(router, duplicateFinalizeRequest(t, draft.ID, draft.Revision, pdf))
+		finalizePath := "/api/imports/" + draft.ID + "/finalize"
+		response = serve(router, draftRequest(t, finalizePath, draft.Revision, pdf))
 		var saved app.FinalizeResult
 		if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &saved) != nil || saved.PDF == nil {
 			t.Fatalf("finalize: %d %s", response.Code, response.Body.String())
@@ -123,7 +124,7 @@ func TestIntegrationShortcutImportEndToEnd(t *testing.T) {
 		if response.Code != http.StatusOK || response.Body.String() != string(pdf) {
 			t.Fatal("saved copy changed the original PDF bytes")
 		}
-		response = serve(router, duplicateFinalizeRequest(t, draft.ID, draft.Revision, nil))
+		response = serve(router, draftRequest(t, finalizePath, draft.Revision, nil))
 		var retry app.FinalizeResult
 		if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &retry) != nil || retry.ID != saved.ID ||
 			(i == 1 && (retry.DuplicateOf == nil || retry.DuplicateOf.ID != firstPiece.ID)) {
