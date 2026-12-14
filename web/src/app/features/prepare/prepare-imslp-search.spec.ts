@@ -129,7 +129,15 @@ describe('IMSLP live search', () => {
       .mockReturnValueOnce(newer);
     type('Prelude');
     vi.advanceTimersByTime(350);
-    type('Prelude in C');
+    fixture.detectChanges();
+    expect(imslpResultButton(fixture, prelude).disabled).toBe(false);
+
+    type('Prelud');
+    fixture.detectChanges();
+    expect(staleResults()).not.toBeNull();
+    expect(imslpResultButton(fixture, prelude).disabled).toBe(true);
+    expect(api.searchIMSLP).toHaveBeenCalledTimes(1);
+
     vi.advanceTimersByTime(350);
     expect(older.observed).toBe(true);
 
