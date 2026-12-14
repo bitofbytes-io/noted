@@ -51,6 +51,8 @@ func TestIMSLPSearchLateSuccessDoesNotCloseOpenBreaker(t *testing.T) {
 		cfg.Client.Timeout = 5 * time.Second
 	})
 	started, release := make(chan struct{}), make(chan struct{})
+	releaseSlow := sync.OnceFunc(func() { close(release) })
+	t.Cleanup(releaseSlow)
 	healthy := atomic.Bool{}
 	upstream.set(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Query().Get("srsearch"), "slow") {
@@ -73,14 +75,18 @@ func TestIMSLPSearchLateSuccessDoesNotCloseOpenBreaker(t *testing.T) {
 		}
 		late <- result
 	}()
-	<-started
+	select {
+	case <-started:
+	case <-time.After(s.cfg.Client.Timeout):
+		t.Fatal("timed out waiting for the slow IMSLP request to start")
+	}
 	for i := range 3 {
 		mustSearch(t, s, fmt.Sprintf("query %d", i))
 	}
 	if !s.open {
 		t.Fatal("three failures did not open the breaker")
 	}
-	close(release)
+	releaseSlow()
 	if result := <-late; result.Status != IMSLPStatusReady {
 		t.Fatalf("in-flight request: %+v", result)
 	}
