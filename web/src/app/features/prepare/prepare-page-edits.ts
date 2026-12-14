@@ -114,7 +114,7 @@ export class PageEdits {
     const m = this.history.pop();
     if (m) {
       store.draft.update((d) => (d ? { ...d, manifest: m } : null));
-      store.selected.set(Math.min(store.selected(), m.pages.length - 1));
+      store.selected.set(Math.max(0, Math.min(store.selected(), m.pages.length - 1)));
       // The restored manifest may no longer hold every checked page.
       const restored = new Set(m.pages.map((page) => page.id));
       const checked = [...store.selectedIDs()].filter((id) => restored.has(id));
