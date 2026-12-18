@@ -74,7 +74,7 @@ func (s *Service) attachSource(ctx context.Context, tx pgx.Tx, owner string, d I
 	committed := false
 	defer func() {
 		if !committed {
-			s.rollbackObject(ctx, tx, object.Key)
+			s.rollbackObject(ctx, tx, owner, object.Key)
 		}
 	}()
 	a := ImportAsset{

@@ -314,6 +314,7 @@ export class PrepareStore implements OnDestroy {
       this.error.set(errorMessage(e));
     } finally {
       this.busy.set(false);
+      this.preview.resumeDeferred();
     }
   }
 }

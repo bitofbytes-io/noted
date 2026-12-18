@@ -32,14 +32,25 @@ func collectOrphans(ctx context.Context, tx pgx.Tx) error {
 	return err
 }
 
-// Release the transaction's connection before queueing, even with a one-slot
-// pool. A commit with an uncertain outcome is safe because cleanup checks references.
-func (s *Service) rollbackObject(ctx context.Context, tx pgx.Tx, key string) {
+// Release the write connection before recovery, even with a one-slot pool.
+func (s *Service) rollbackObject(ctx context.Context, tx pgx.Tx, owner, key string) {
 	ctx = context.WithoutCancel(ctx)
 	_ = tx.Rollback(ctx) //nolint:errcheck // Preserve the original write error.
-	if _, err := s.pool.Exec(ctx, `INSERT INTO asset_deletion_queue(storage_key) VALUES($1) ON CONFLICT DO NOTHING`, key); err != nil {
+	if err := s.queueAfterWrite(ctx, owner, key); err != nil {
 		slog.Error("queueing unreferenced asset failed")
 	}
+}
+
+// A failed COMMIT can mean its acknowledgement was lost. Reacquire the
+// writer's lock, then check references in a separate statement so PostgreSQL
+// sees the settled outcome before making this key eligible for deletion.
+func (s *Service) queueAfterWrite(ctx context.Context, owner, key string) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockOwner(ctx, tx, owner); err != nil {
+			return err
+		}
+		return queueKey(ctx, tx, key)
+	})
 }
 
 // Durable retries: deleting files happens only after committed references disappear.

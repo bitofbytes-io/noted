@@ -1,4 +1,3 @@
-import { isPlain } from './processing-algorithms';
 import { signal } from '@angular/core';
 import { errorMessage } from '../../core/api.service';
 import { ImportAsset, PageEdit } from '../../core/models';
@@ -11,6 +10,7 @@ import {
   preparedPhotoKey,
 } from './prepare-processing';
 import { PageRenderer } from './prepare-rendering';
+import { isPlain } from './processing-algorithms';
 import type { PrepareStore } from './prepare.store';
 
 /**
@@ -30,6 +30,7 @@ export class PreparePreview {
   private previewTimer?: ReturnType<typeof setTimeout>;
   private backgroundTimer?: ReturnType<typeof setTimeout>;
   private previewRevision = 0;
+  private deferred = false;
   private objectURL = '';
   private foregroundWorker = false;
   // A classic worker: it loads pdf-lib and OpenCV from /intake with importScripts.
@@ -56,8 +57,6 @@ export class PreparePreview {
 
   destroy(): void {
     this.invalidate();
-    clearTimeout(this.previewTimer);
-    clearTimeout(this.backgroundTimer);
     this.renderer.destroy();
     this.workerClient.destroy();
     this.preparedPages.clear();
@@ -76,6 +75,7 @@ export class PreparePreview {
 
   invalidate(): void {
     ++this.previewRevision;
+    this.deferred = false;
     clearTimeout(this.previewTimer);
     clearTimeout(this.backgroundTimer);
     this.renderer.cancelPdfPreview();
@@ -92,7 +92,6 @@ export class PreparePreview {
     this.lastEditOrSelectionAt = performance.now();
     this.invalidate();
     this.reconcileKeys();
-    clearTimeout(this.previewTimer);
     this.previewTimer = setTimeout(() => void this.render(), 250);
   }
 
@@ -122,10 +121,17 @@ export class PreparePreview {
     }
   }
 
+  /** Continue may still be saving when the edit debounce expires. */
+  resumeDeferred(): void {
+    if (this.deferred && !this.store.destroyed) void this.render();
+  }
+
   async render(): Promise<void> {
     const store = this.store;
-    clearTimeout(this.previewTimer);
-    if (store.busy() && !store.transfer.uploading) return;
+    if (store.busy() && !store.transfer.uploading) {
+      this.deferred = true;
+      return;
+    }
     this.invalidate();
     const revision = this.previewRevision,
       page = store.page ? structuredClone(store.page) : undefined;

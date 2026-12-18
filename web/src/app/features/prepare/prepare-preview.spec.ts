@@ -1,7 +1,8 @@
+import { Subject } from 'rxjs';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { MockInstance, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ImportAsset, PageEdit } from '../../core/models';
+import { ImportAsset, ImportDraft, PageEdit } from '../../core/models';
 import { preparedPhotoKey } from './prepare-processing';
 import { PrepareStore } from './prepare.store';
 import { createPrepareFixture, draft, photo } from './prepare-testing';
@@ -78,6 +79,30 @@ describe('PreparePreview prepared pages', () => {
     await store.transfer.save();
     return requests().find((payload) => payload.prepared) as FinalAssemblyPayload;
   };
+
+  it.each(['succeeds', 'fails'])(
+    'refreshes the angle after a slow Continue save %s',
+    async (outcome) => {
+      showPages([structuredClone(plain)]);
+      store.step.set('pages');
+      vi.spyOn(store, 'renderThumbnails').mockResolvedValue();
+      const save = new Subject<ImportDraft>();
+      vi.mocked(store.api.updateImport).mockReturnValueOnce(save);
+      store.edits.changeAngle(3);
+      const advancing = store.continue();
+      await vi.advanceTimersByTimeAsync(300);
+      expect(run).not.toHaveBeenCalled();
+
+      if (outcome === 'fails') save.error(new Error('offline'));
+      else save.next({ ...store.draft()!, revision: 2 });
+      await advancing;
+      expect(store.step()).toBe(outcome === 'fails' ? 'pages' : 'details');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(run.mock.calls.map(([request]) => request)).toEqual([
+        expect.objectContaining({ kind: 'preview', edit: expect.objectContaining({ angle: 3 }) }),
+      ]);
+    },
+  );
 
   it('keeps a prepared photo through reorder', async () => {
     showPages([edited, { id: 'other', sourceId: photo.id, page: 0 }]);

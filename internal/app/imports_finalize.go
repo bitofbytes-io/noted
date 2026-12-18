@@ -55,7 +55,7 @@ func (s *Service) FinalizeImport(ctx context.Context, owner, id string, revision
 	committed := false
 	defer func() {
 		if !committed {
-			s.rollbackObject(ctx, tx, object.Key)
+			s.rollbackObject(ctx, tx, owner, object.Key)
 		}
 	}()
 	if err = writePiece(ctx, tx, d, target, object, count); err != nil {

@@ -427,23 +427,7 @@ func TestIntegrationPiecePatchWaitsForFinalize(t *testing.T) {
 		_, err := s.UpdatePiece(ctx, owner, piece.ID, PiecePatch{Favorite: &favorite})
 		patchDone <- err
 	}()
-	// Observe the blocked SQL operation, rather than relying on a sleep race.
-	ticker := time.NewTicker(10 * time.Millisecond)
-	defer ticker.Stop()
-	for {
-		var waiting bool
-		if err = pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND (query LIKE '%pg_advisory_xact_lock%' OR query LIKE '%UPDATE pieces SET title%'))`).Scan(&waiting); err != nil {
-			t.Fatal(err)
-		}
-		if waiting {
-			break
-		}
-		select {
-		case <-ticker.C:
-		case <-ctx.Done():
-			t.Fatal(ctx.Err())
-		}
-	}
+	waitForOwnerLock(t, ctx, pool, patchDone)
 	close(block.release)
 	if err = <-finalDone; err != nil {
 		t.Fatal(err)
@@ -637,5 +621,67 @@ func TestIntegrationDraftReplyKeepsOwnRevision(t *testing.T) {
 	input.Revision = first.Revision
 	if _, err := other.UpdateImport(ctx, owner, d.ID, input); !errors.Is(err, ErrConflict) {
 		t.Fatalf("stale write should conflict, got %v", err)
+	}
+}
+
+func waitForOwnerLock(t *testing.T, ctx context.Context, pool *pgxpool.Pool, done <-chan error) {
+	t.Helper()
+	// Observe the blocked SQL operation, rather than relying on a sleep race.
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		var waiting bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND (query LIKE '%pg_advisory_xact_lock%' OR query LIKE '%UPDATE pieces SET title%'))`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			break
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("operation ended before the writer released its lock: %v", err)
+		case <-ticker.C:
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+}
+
+// A lost COMMIT reply can leave the server still publishing an asset. The
+// recovery connection must wait for that transaction before checking references.
+func TestIntegrationCleanupWaitsForUncertainCommit(t *testing.T) {
+	ctx, pool := IntegrationPool(t, 10*time.Second, 3)
+	s := IntegrationService(t, pool)
+	owner := integrationOwner(t, ctx, pool)
+	piece, err := s.CreatePiece(ctx, owner, PieceInput{Title: "Committing"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	object, err := s.store.Save(ctx, bytes.NewReader(ExercisePDF(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer, err := s.ownerTx(ctx, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Rollback(ctx) //nolint:errcheck // Release the writer if an assertion fails.
+	if _, err = writer.Exec(ctx, `
+		INSERT INTO piece_pdfs(piece_id,storage_key,original_filename,size_bytes,checksum_sha256,page_count)
+		VALUES($1,$2,'score.pdf',$3,$4,2)`, piece.ID, object.Key, object.Size, object.Checksum); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- s.queueAfterWrite(ctx, owner, object.Key) }()
+	waitForOwnerLock(t, ctx, pool, done)
+	if err = writer.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err = <-done; err != nil {
+		t.Fatal(err)
+	}
+	var queued bool
+	if err = pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM asset_deletion_queue WHERE storage_key=$1)`, object.Key).Scan(&queued); err != nil || queued {
+		t.Fatalf("committed PDF queued for deletion: %v %v", queued, err)
 	}
 }
