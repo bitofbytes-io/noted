@@ -8,7 +8,6 @@ import {
   readerApi,
   shownCanvases,
 } from './reader-testing';
-import { loadSpreadPreference } from './reader.utils';
 
 afterEach(destroyConstructedReaders);
 
@@ -67,15 +66,10 @@ function expectHalfTurnStack(
 describe('ReaderComponent half-page turns', () => {
   afterEach(() => localStorage.clear());
 
-  it('never spreads, even on a wide landscape viewport', () => {
-    const { layout } = loadedReader({ preference: 'half' });
-    expect(layout.visiblePages()).toEqual([1]);
-    expect(layout.halfShown()).toBe(false);
-  });
-
   it('turns forward half a page at a time and stops on the last page', () => {
     const { component, layout } = loadedReader({ preference: 'half', pages: 3 });
     expect(layout.visiblePages()).toEqual([1]);
+    expect(layout.halfShown()).toBe(false);
     for (const expected of [[1, 2], [2], [2, 3], [3], [3]]) {
       component.turnPage(1);
       expect(layout.visiblePages()).toEqual(expected);
@@ -192,20 +186,10 @@ describe('ReaderComponent half-page turns', () => {
     }
   });
 
-  it.each([
-    ['single', 4, [2]],
-    ['spread', 4, [3, 4]],
-    ['half', 1, [1]],
-  ] as const)('turns normally in %s with %i pages', (preference, pages, expected) => {
-    const { component, layout } = loadedReader({ preference, pages });
+  it('stays on a one-page score', () => {
+    const { component, layout } = loadedReader({ preference: 'half', pages: 1 });
     component.turnPage(1);
-    expect(layout.visiblePages()).toEqual(expected);
-  });
-
-  it('remembers the half-turn choice on this device', () => {
-    const { component, layout } = loadedReader({ preference: 'spread' });
-    component.cycleSpread();
-    expect(layout.spreadPreference()).toBe('half');
-    expect(loadSpreadPreference()).toBe('half');
+    expect(layout.visiblePages()).toEqual([1]);
+    expect(layout.halfShown()).toBe(false);
   });
 });

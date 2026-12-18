@@ -2,6 +2,7 @@ import {
   AfterViewInit,
   Component,
   ElementRef,
+  DestroyRef,
   HostListener,
   OnDestroy,
   QueryList,
@@ -28,7 +29,8 @@ import {
   LucideRows3,
   LucideSlidersHorizontal,
 } from '@lucide/angular';
-import { firstValueFrom } from 'rxjs';
+import { combineLatest, firstValueFrom } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { rememberedLibraryParams } from '../../core/library-address';
 import { Piece, ReaderMode, ReaderState } from '../../core/models';
@@ -142,12 +144,12 @@ export class ReaderComponent implements AfterViewInit, OnDestroy {
   private scrollFrame?: number;
   protected readonly swipe = new SwipeTracker();
   private destroyed = false;
+  private readonly destroyRef = inject(DestroyRef);
   private loadedPDFChecksum = '';
   private pieceId = '';
 
   async ngAfterViewInit(): Promise<void> {
     this.pieceId = this.route.snapshot.paramMap.get('pieceId') ?? '';
-    this.wakeLock.start();
     this.canvases.changes.subscribe(() => this.scheduleRender());
     this.scrollPages.changes.subscribe(() => this.scheduleRender());
     this.resizeObserver = new ResizeObserver(() => {
@@ -158,11 +160,11 @@ export class ReaderComponent implements AfterViewInit, OnDestroy {
     });
     this.resizeObserver.observe(this.stage.nativeElement);
     await this.load();
-    this.chrome.scheduleHide();
   }
 
   ngOnDestroy(): void {
     this.destroyed = true;
+    this.renderer.reset();
     this.wakeLock.stop();
     this.readerState.saveNow();
     this.resizeObserver?.disconnect();
@@ -176,16 +178,20 @@ export class ReaderComponent implements AfterViewInit, OnDestroy {
 
   private async load(): Promise<void> {
     await measureAsync('noted.reader.load', async () => {
+      this.wakeLock.start();
+      this.autoScroll.stop();
       this.loading.set(true);
       this.error.set('');
       this.readerState.reset();
       this.loadedPDFChecksum = '';
       this.renderer.reset();
       try {
-        const [piece, state] = await Promise.all([
-          firstValueFrom(this.api.piece(this.pieceId)),
-          firstValueFrom(this.api.readerState(this.pieceId)),
-        ]);
+        const [piece, state] = await firstValueFrom(
+          combineLatest([this.api.piece(this.pieceId), this.api.readerState(this.pieceId)]).pipe(
+            takeUntilDestroyed(this.destroyRef),
+          ),
+        );
+        if (this.destroyed) return;
         if (!piece.pdf) throw new Error('This piece does not have a PDF yet.');
         if (state.pdfChecksumSha256 !== piece.pdf.checksumSha256) {
           throw new Error('The score changed while it was opening. Reload the reader.');
@@ -197,11 +203,14 @@ export class ReaderComponent implements AfterViewInit, OnDestroy {
         this.speed.set(clamp(state.scrollSpeed, 1, 10));
         this.paused.set(state.scrollPaused);
         const metrics = await this.pdf.load(piece.pdf.contentUrl);
+        if (this.destroyed) return;
         this.metrics.set(metrics);
         this.currentPage.set(clamp(Math.round(state.lastPage), 1, metrics.length));
         this.layout.halfTurned.set(false);
         this.loading.set(false);
+        this.chrome.scheduleHide();
         setTimeout(() => {
+          if (this.destroyed || this.loading() || this.error()) return;
           if (this.mode() === 'scroll') {
             this.stage.nativeElement.scrollTop = Math.max(0, state.scrollPosition);
           }
@@ -209,11 +218,17 @@ export class ReaderComponent implements AfterViewInit, OnDestroy {
           this.autoScroll.sync();
         });
       } catch (error) {
-        this.wakeLock.stop();
-        this.error.set(errorMessage(error));
-        this.loading.set(false);
+        this.showError(error);
       }
     });
+  }
+
+  private showError(error: unknown): void {
+    if (this.destroyed || this.error()) return;
+    this.wakeLock.stop();
+    this.autoScroll.stop();
+    this.error.set(errorMessage(error));
+    this.loading.set(false);
   }
 
   /**
@@ -230,8 +245,7 @@ export class ReaderComponent implements AfterViewInit, OnDestroy {
   }
 
   reload(): void {
-    this.wakeLock.start();
-    void this.load().then(() => this.chrome.scheduleHide());
+    if (!this.destroyed && !this.loading()) void this.load();
   }
 
   setMode(mode: ReaderMode): void {
@@ -241,7 +255,8 @@ export class ReaderComponent implements AfterViewInit, OnDestroy {
     this.layout.halfTurned.set(false);
     this.renderer.reset();
     setTimeout(() => {
-      if (mode === 'scroll') this.scrollToPage(this.currentPage(), false);
+      if (this.destroyed || this.error() || this.mode() !== mode) return;
+      if (mode === 'scroll') this.scrollToPage(this.currentPage());
       this.scheduleRender();
       this.autoScroll.sync();
       this.readerState.saveNow();
@@ -357,10 +372,11 @@ export class ReaderComponent implements AfterViewInit, OnDestroy {
   }
 
   private scheduleRender(): void {
-    if (this.renderFrame || this.loading()) return;
+    if (this.destroyed || this.renderFrame || this.loading() || this.error()) return;
     this.renderFrame = requestAnimationFrame(() => {
       this.renderFrame = undefined;
-      void this.renderer.renderVisible();
+      if (this.destroyed || this.loading() || this.error()) return;
+      void this.renderer.renderVisible().catch((error) => this.showError(error));
     });
   }
 
@@ -370,12 +386,12 @@ export class ReaderComponent implements AfterViewInit, OnDestroy {
     this.currentPage.set(closestScrollPage(stageTop, pageTops, this.currentPage()));
   }
 
-  private scrollToPage(page: number, smooth: boolean): void {
+  private scrollToPage(page: number): void {
     const element = this.scrollPages.get(page - 1)?.nativeElement;
     if (!element) return;
     this.stage.nativeElement.scrollTo({
       top: Math.max(0, element.offsetTop - 80),
-      behavior: smooth ? 'smooth' : 'auto',
+      behavior: 'auto',
     });
   }
 

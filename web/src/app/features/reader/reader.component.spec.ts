@@ -207,12 +207,10 @@ describe('ReaderComponent two-page spread', () => {
 
   it('remembers the layout choice on this device', () => {
     const { component, layout } = loadedReader();
-    component.cycleSpread();
-    expect(layout.spreadPreference()).toBe('single');
-    expect(loadSpreadPreference()).toBe('single');
-    component.cycleSpread();
-    component.cycleSpread();
-    component.cycleSpread();
-    expect(loadSpreadPreference()).toBe('auto');
+    for (const preference of ['single', 'spread', 'half', 'auto']) {
+      component.cycleSpread();
+      expect(layout.spreadPreference()).toBe(preference);
+      expect(loadSpreadPreference()).toBe(preference);
+    }
   });
 });

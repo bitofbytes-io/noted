@@ -30,12 +30,21 @@ export class PdfDocument {
   }
 
   async load(url: string): Promise<PageMetric[]> {
-    await this.dispose();
+    const disposing = this.dispose();
+    const generation = this.documentGeneration;
+    await disposing;
+    if (generation !== this.documentGeneration) return [];
     this.loadingTask = getDocument({ url, wasmUrl: '/pdfjs/wasm/' });
-    this.document = await this.loadingTask.promise;
+    const document = await this.loadingTask.promise;
+    if (generation !== this.documentGeneration) return [];
+    this.document = document;
     const metrics: PageMetric[] = [];
-    for (let pageNumber = 1; pageNumber <= this.document.numPages; pageNumber += 1) {
-      const page = await this.document.getPage(pageNumber);
+    for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
+      const page = await document.getPage(pageNumber);
+      if (generation !== this.documentGeneration) {
+        page.cleanup();
+        return [];
+      }
       const viewport = page.getViewport({ scale: 1 });
       metrics.push({ page: pageNumber, ratio: viewport.width / viewport.height });
       page.cleanup();
@@ -110,8 +119,9 @@ export class PdfDocument {
     this.documentGeneration += 1;
     for (const render of this.renders.values()) render.task?.cancel();
     this.renders.clear();
-    if (this.loadingTask) await this.loadingTask.destroy();
+    const task = this.loadingTask;
     this.loadingTask = undefined;
     this.document = undefined;
+    await task?.destroy();
   }
 }
