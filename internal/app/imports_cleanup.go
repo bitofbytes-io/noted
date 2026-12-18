@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -34,22 +35,33 @@ func collectOrphans(ctx context.Context, tx pgx.Tx) error {
 
 // Release the write connection before recovery, even with a one-slot pool.
 func (s *Service) rollbackObject(ctx context.Context, tx pgx.Tx, owner, key string) {
-	// Detach from a cancelled upload, but bound the connection and lock wait.
+	// Detach from a cancelled upload and bound the database wait.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	_ = tx.Rollback(ctx) //nolint:errcheck // Preserve the original write error.
-	if err := s.queueAfterWrite(ctx, owner, key); err != nil {
-		slog.Error("queueing unreferenced asset failed")
+	s.recoverWrite(ctx, owner, key)
+}
+
+func (s *Service) recoverWrite(ctx context.Context, owner, key string) {
+	if err := s.queueAfterWrite(ctx, owner, key); err == nil {
+		return
+	}
+	if err := s.store.DeferCleanup(owner, key); err != nil {
+		slog.Error("failed to retain asset recovery work")
 	}
 }
 
-// A failed COMMIT can mean its acknowledgement was lost. Reacquire the
-// writer's lock, then check references in a separate statement so PostgreSQL
-// sees the settled outcome before making this key eligible for deletion.
+// A failed COMMIT can mean its acknowledgement was lost. Only check
+// references after acquiring the writer's lock, in a separate statement.
+// Leave busy keys for a later pass without holding up other owners.
 func (s *Service) queueAfterWrite(ctx context.Context, owner, key string) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := lockOwner(ctx, tx, owner); err != nil {
+		var locked bool
+		if err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended($1,1))`, owner).Scan(&locked); err != nil {
 			return err
+		}
+		if !locked {
+			return errors.New("asset writer still active")
 		}
 		return queueKey(ctx, tx, key)
 	})
@@ -71,6 +83,9 @@ func (s *Service) CleanupImports(ctx context.Context) error {
 	if err = tx.Commit(ctx); err != nil {
 		return err
 	}
+	retryCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	recoveryErr := s.store.RetryCleanup(retryCtx, s.queueAfterWrite)
+	cancel()
 	// Unreferenced opaque keys are never reused. Exclude live references
 	// before limiting the batch so they cannot starve later entries.
 	rows, err := s.pool.Query(ctx, `
@@ -96,7 +111,7 @@ func (s *Service) CleanupImports(ctx context.Context) error {
 			return err
 		}
 	}
-	return nil
+	return recoveryErr
 }
 
 // RunImportCleanup cleans up every minute until ctx ends. A non-nil observe
