@@ -271,33 +271,40 @@ describe('LibraryComponent account dialog', () => {
     Reflect.deleteProperty(navigator, 'clipboard');
   });
 
-  it('keeps a saved shortcut when a status read from the reopened dialog finishes later', async () => {
-    const created = { token: TOKEN, createdAt: '2026-10-01T09:00:00Z' };
-    const ctx = await setup({ created: [created] });
-    await ctx.open();
+  it.each(['stale', 'failed'])(
+    'keeps a saved shortcut after a %s status read on reopen',
+    async (outcome) => {
+      const created = { token: TOKEN, createdAt: '2026-10-01T09:00:00Z' };
+      const ctx = await setup({ created: [created] });
+      await ctx.open();
 
-    const saving = new Subject<ShortcutTokenCreated>();
-    ctx.api.createShortcutToken.mockReturnValueOnce(saving);
-    ctx.button('Set up on this iPad')!.click();
-    ctx.fixture.detectChanges();
-    expect(ctx.api.createShortcutToken).toHaveBeenCalledTimes(1);
+      const saving = new Subject<ShortcutTokenCreated>();
+      ctx.api.createShortcutToken.mockReturnValueOnce(saving);
+      ctx.button('Set up on this iPad')!.click();
+      ctx.fixture.detectChanges();
+      expect(ctx.api.createShortcutToken).toHaveBeenCalledTimes(1);
 
-    // Close and reopen while Set up is still saving. The new visit's status read
-    // can then finish after the save, still reporting that there is no token.
-    const reread = closeAndReopen(ctx);
-    saving.next(created);
-    saving.complete();
-    await ctx.render();
-    expect(ctx.dialog.querySelector('.shortcut-token')).toBeNull();
-    expect(ctx.button('Replace')).toBeDefined();
+      // Close and reopen while Set up is still saving. The new visit's status read
+      // can then finish after the save, still reporting that there is no token.
+      const reread = closeAndReopen(ctx);
+      saving.next(created);
+      saving.complete();
+      await ctx.render();
+      expect(ctx.dialog.querySelector('.shortcut-token')).toBeNull();
+      expect(ctx.button('Replace')).toBeDefined();
 
-    reread.next({ active: false, createdAt: null, lastUsedAt: null });
-    reread.complete();
-    await ctx.render();
-    expect(ctx.dialog.querySelector('.shortcut-token')).toBeNull();
-    expect(ctx.button('Replace')).toBeDefined();
-    expect(ctx.button('Set up on this iPad')).toBeUndefined();
-  });
+      if (outcome === 'failed') reread.error(new Error('internal server error'));
+      else {
+        reread.next({ active: false, createdAt: null, lastUsedAt: null });
+        reread.complete();
+      }
+      await ctx.render();
+      expect(ctx.text()).not.toContain('Internal server error.');
+      expect(ctx.dialog.querySelector('.shortcut-token')).toBeNull();
+      expect(ctx.button('Replace')).toBeDefined();
+      expect(ctx.button('Set up on this iPad')).toBeUndefined();
+    },
+  );
 
   it('keeps Send to Noted off when a status read from the reopened dialog finishes later', async () => {
     const active: ShortcutToken = {
@@ -328,27 +335,5 @@ describe('LibraryComponent account dialog', () => {
     await ctx.render();
     expect(ctx.button('Set up on this iPad')).toBeDefined();
     expect(ctx.button('Replace')).toBeUndefined();
-  });
-
-  it('keeps a saved shortcut when the status read after reopen fails', async () => {
-    const created = { token: TOKEN, createdAt: '2026-10-01T09:00:00Z' };
-    const ctx = await setup({ created: [created] });
-    await ctx.open();
-
-    const saving = new Subject<ShortcutTokenCreated>();
-    ctx.api.createShortcutToken.mockReturnValueOnce(saving);
-    ctx.button('Set up on this iPad')!.click();
-    ctx.fixture.detectChanges();
-
-    const reread = closeAndReopen(ctx);
-    saving.next(created);
-    saving.complete();
-    await ctx.render();
-
-    // The failed status was in flight before the save, so it must not cover the saved shortcut.
-    reread.error(new Error('internal server error'));
-    await ctx.render();
-    expect(ctx.text()).not.toContain('Internal server error.');
-    expect(ctx.button('Replace')).toBeDefined();
   });
 });

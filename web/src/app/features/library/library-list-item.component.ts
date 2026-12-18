@@ -61,7 +61,8 @@ export class LibraryListItemComponent {
   }
 
   protected toggleFavorite(event: Event): void {
-    void this.store.toggleFavorite(this.piece(), event);
+    event.stopPropagation();
+    void this.store.toggleFavorite(this.piece());
   }
 
   protected changeStatus(control: HTMLSelectElement): void {

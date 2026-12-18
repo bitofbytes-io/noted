@@ -3,32 +3,12 @@ import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angul
 import { of } from 'rxjs';
 import { Mocked, vi } from 'vitest';
 import { ApiService } from '../../core/api.service';
-import { Piece, PieceSummary, Preferences } from '../../core/models';
+import { Piece, Preferences } from '../../core/models';
 import { LibraryComponent } from './library.component';
 import { summaryOf } from './library.utils';
+import type { TestPiece } from './piece-testing';
 
-/** A test piece that is both a whole piece and its library row. */
-export type TestPiece = Piece & PieceSummary;
-
-export function testPiece(fields: Partial<Piece> & Pick<Piece, 'id' | 'title'>): TestPiece {
-  const piece = {
-    composer: '',
-    favorite: false,
-    status: 'playing',
-    sourceUrl: '',
-    listeningUrl: '',
-    notes: '',
-    aliases: '',
-    opus: '',
-    musicKey: '',
-    createdAt: '2026-10-01T09:00:00Z',
-    updatedAt: '2026-10-01T09:00:00Z',
-    pdf: null,
-    lastPlayedAt: null,
-    ...fields,
-  } as Piece;
-  return { ...piece, searchText: summaryOf(piece).searchText };
-}
+export { type TestPiece, testPiece } from './piece-testing';
 
 export async function libraryFixture({
   rows = [],

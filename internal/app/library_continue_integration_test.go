@@ -1,11 +1,9 @@
 package app_test
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/bitofbytes-io/noted/internal/app"
-	"github.com/google/uuid"
 )
 
 func TestIntegrationContinuePiece(t *testing.T) {
@@ -28,7 +26,6 @@ func TestIntegrationContinuePiece(t *testing.T) {
 		t.Fatalf("an empty library continues %q", got)
 	}
 
-	checksum := strings.Repeat("a", 64)
 	create := func(userID, title, status string, playedHoursAgo int, pdf bool) {
 		t.Helper()
 		piece, err := service.CreatePiece(ctx, userID, app.PieceInput{Title: title, Status: &status})
@@ -36,11 +33,7 @@ func TestIntegrationContinuePiece(t *testing.T) {
 			t.Fatal(err)
 		}
 		if pdf {
-			if _, err := pool.Exec(ctx, `
-				INSERT INTO piece_pdfs (piece_id, storage_key, original_filename, size_bytes, checksum_sha256, page_count)
-				VALUES ($1, $2, 'score.pdf', 10, $3, 2)`, piece.ID, uuid.NewString(), checksum); err != nil {
-				t.Fatal(err)
-			}
+			addLibraryPDF(t, ctx, pool, piece.ID, 2)
 		}
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO reader_states (piece_id, updated_at)

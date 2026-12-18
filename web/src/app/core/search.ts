@@ -134,7 +134,9 @@ const GERMAN_MODES = new Map(Object.entries({ dur: 'major', moll: 'minor' }));
 const CATALOGUE_NUMBER = /^[0-9]+[a-z]?$/;
 const GLUED_CATALOGUE = /^([a-z]+)([0-9]+[a-z]?)$/;
 /** "Op. 28/4": a short number straight after an opus is its number within it. */
-const OPUS_PART = /^[0-9]{1,3}$/;
+function opusPart(catalogue: string, number: string): string | undefined {
+  return catalogue === 'op' && /^[0-9]{1,3}$/.test(number) ? 'no' + number : undefined;
+}
 const ROMAN_NUMERAL = /^[ivxl]+$/;
 const ENGLISH_FLAT = /^[a-g]b$/;
 
@@ -192,8 +194,9 @@ export function catalogueTerms(text: string, opusParts: boolean): string[] {
     } else if (catalogue && CATALOGUE_NUMBER.test(next)) {
       terms.push(catalogue + next);
       i++;
-      if (opusParts && catalogue === 'op' && OPUS_PART.test(at(i + 1))) {
-        terms.push('no' + at(i + 1));
+      const part = opusParts && opusPart(catalogue, at(i + 1));
+      if (part) {
+        terms.push(part);
         i++;
       }
     } else if (GERMAN_KEYS.has(word) && GERMAN_MODES.has(next)) {
@@ -308,6 +311,11 @@ export function searchTermSpans(text: string): SearchSpan[] {
     } else if (catalogue && next && CATALOGUE_NUMBER.test(next.word)) {
       push(catalogue + next.word, word.start, next.end);
       i++;
+      const part = third && opusPart(catalogue, third.word);
+      if (part) {
+        push(part, third.start, third.end);
+        i++;
+      }
     } else if (next && GERMAN_KEYS.has(word.word) && GERMAN_MODES.has(next.word)) {
       const key = GERMAN_KEYS.get(word.word)!.replaceAll(' ', '');
       push(key, word.start, word.end);
