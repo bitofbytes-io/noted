@@ -34,7 +34,9 @@ func collectOrphans(ctx context.Context, tx pgx.Tx) error {
 
 // Release the write connection before recovery, even with a one-slot pool.
 func (s *Service) rollbackObject(ctx context.Context, tx pgx.Tx, owner, key string) {
-	ctx = context.WithoutCancel(ctx)
+	// Detach from a cancelled upload, but bound the connection and lock wait.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
 	_ = tx.Rollback(ctx) //nolint:errcheck // Preserve the original write error.
 	if err := s.queueAfterWrite(ctx, owner, key); err != nil {
 		slog.Error("queueing unreferenced asset failed")

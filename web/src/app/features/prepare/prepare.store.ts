@@ -96,6 +96,7 @@ export class PrepareStore implements OnDestroy {
   async load() {
     if (this.locked || this.destroyed) return;
     this.busy.set(true);
+    let replaced = false;
     clearTimeout(this.saveTimer);
     try {
       // A reload supersedes local changes, including a failed save. Wait for
@@ -105,6 +106,7 @@ export class PrepareStore implements OnDestroy {
       const id = this.route.snapshot.paramMap.get('draftId')!;
       const d = await firstValueFrom(this.api.importDraft(id));
       if (this.destroyed) return;
+      replaced = true;
       this.dirty = false;
       this.saved.set('');
       this.error.set('');
@@ -124,8 +126,16 @@ export class PrepareStore implements OnDestroy {
       return;
     } finally {
       this.busy.set(false);
+      if (!replaced) this.resumeEdits();
     }
     await this.preview.render();
+  }
+
+  /** Restore only work interrupted by the lock, never retry a rejected PATCH here. */
+  private resumeEdits() {
+    if (this.destroyed) return;
+    if (this.dirty && this.saveTimer !== undefined) this.mark();
+    this.preview.resumeDeferred();
   }
 
   ngOnDestroy() {
@@ -176,6 +186,7 @@ export class PrepareStore implements OnDestroy {
       this.error.set(errorMessage(e));
     } finally {
       this.busy.set(false);
+      if (this.dirty) this.resumeEdits();
     }
   }
 
@@ -215,6 +226,8 @@ export class PrepareStore implements OnDestroy {
     } finally {
       this.discarding = false;
       this.busy.set(false);
+      // A failed discard retains local edits for an explicit save or retry.
+      this.preview.resumeDeferred();
     }
   }
 
@@ -252,6 +265,7 @@ export class PrepareStore implements OnDestroy {
 
   async persist(): Promise<void> {
     clearTimeout(this.saveTimer);
+    this.saveTimer = undefined;
     if (this.pendingSave) {
       await this.pendingSave;
       if (this.dirty) return this.persist();
@@ -314,7 +328,7 @@ export class PrepareStore implements OnDestroy {
       this.error.set(errorMessage(e));
     } finally {
       this.busy.set(false);
-      this.preview.resumeDeferred();
+      this.resumeEdits();
     }
   }
 }

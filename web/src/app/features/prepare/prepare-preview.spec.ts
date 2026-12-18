@@ -80,6 +80,25 @@ describe('PreparePreview prepared pages', () => {
     return requests().find((payload) => payload.prepared) as FinalAssemblyPayload;
   };
 
+  it('resumes the pending preview and autosave if a reload fails', async () => {
+    showPages([structuredClone(plain)]);
+    store.step.set('pages');
+    const reload = new Subject<ImportDraft>();
+    vi.mocked(store.api.importDraft).mockReturnValueOnce(reload);
+    store.edits.changeAngle(3);
+    const loading = store.load();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(store.api.updateImport).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+    reload.error(new Error('offline'));
+    await loading;
+    await vi.advanceTimersByTimeAsync(550);
+    expect(store.error()).toContain('Offline');
+    expect(run.mock.calls[0]?.[0]).toMatchObject({ kind: 'preview', edit: { angle: 3 } });
+    expect(store.api.updateImport).toHaveBeenCalledOnce();
+    expect(vi.mocked(store.api.updateImport).mock.calls[0][0].manifest.pages[0].angle).toBe(3);
+  });
+
   it.each(['succeeds', 'fails'])(
     'refreshes the angle after a slow Continue save %s',
     async (outcome) => {
