@@ -9,11 +9,13 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+const unreferencedKey = `NOT EXISTS(SELECT 1 FROM piece_pdfs WHERE storage_key=$1)
+	AND NOT EXISTS(SELECT 1 FROM import_assets WHERE storage_key=$1)`
+
 func queueKey(ctx context.Context, tx pgx.Tx, key string) error {
 	_, err := tx.Exec(ctx, `
 		INSERT INTO asset_deletion_queue(storage_key)
-		SELECT $1 WHERE NOT EXISTS(SELECT 1 FROM piece_pdfs WHERE storage_key=$1)
-			AND NOT EXISTS(SELECT 1 FROM import_assets WHERE storage_key=$1)
+		SELECT $1 WHERE `+unreferencedKey+`
 		ON CONFLICT DO NOTHING`, key)
 	return err
 }
@@ -35,7 +37,7 @@ func collectOrphans(ctx context.Context, tx pgx.Tx) error {
 
 // Release the write connection before recovery, even with a one-slot pool.
 func (s *Service) rollbackObject(ctx context.Context, tx pgx.Tx, owner, key string) {
-	// Detach from a cancelled upload and bound the database wait.
+	// Detach from a cancelled upload and bound the entire recovery wait.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	_ = tx.Rollback(ctx) //nolint:errcheck // Preserve the original write error.
@@ -46,8 +48,27 @@ func (s *Service) recoverWrite(ctx context.Context, owner, key string) {
 	if err := s.queueAfterWrite(ctx, owner, key); err == nil {
 		return
 	}
-	if err := s.store.DeferCleanup(owner, key); err != nil {
-		slog.Error("failed to retain asset recovery work")
+	err := s.recoveryStep(ctx, key, func() error {
+		// Report failures here even if the caller has stopped waiting.
+		if err := s.store.DeferCleanup(owner, key); err != nil {
+			slog.Error("failed to retain asset recovery work")
+		}
+		return nil
+	})
+	if err != nil {
+		slog.Warn("asset recovery continuing after deadline")
+	}
+}
+
+// Filesystem calls cannot be cancelled. Let a late marker write finish and
+// share a stalled directory scan across cleanup ticks.
+func (s *Service) recoveryStep(ctx context.Context, key string, run func() error) error {
+	done := s.recovery.DoChan(key, func() (any, error) { return nil, run() })
+	select {
+	case result := <-done:
+		return result.Err
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 
@@ -84,7 +105,9 @@ func (s *Service) CleanupImports(ctx context.Context) error {
 		return err
 	}
 	retryCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	recoveryErr := s.store.RetryCleanup(retryCtx, s.queueAfterWrite)
+	recoveryErr := s.recoveryStep(retryCtx, "scan", func() error {
+		return s.store.RetryCleanup(retryCtx, s.queueAfterWrite)
+	})
 	cancel()
 	// Unreferenced opaque keys are never reused. Exclude live references
 	// before limiting the batch so they cannot starve later entries.
@@ -101,6 +124,15 @@ func (s *Service) CleanupImports(ctx context.Context) error {
 		return err
 	}
 	for _, k := range keys {
+		// Older writers could queue a key before COMMIT settled. Its
+		// reference may have appeared while earlier files were deleted.
+		var orphan bool
+		if err = s.pool.QueryRow(ctx, `SELECT `+unreferencedKey, k).Scan(&orphan); err != nil {
+			return err
+		}
+		if !orphan {
+			continue
+		}
 		if err = s.store.Delete(ctx, k); err != nil {
 			if _, retryErr := s.pool.Exec(ctx, `UPDATE asset_deletion_queue SET attempts=attempts+1, queued_at=now() WHERE storage_key=$1`, k); retryErr != nil {
 				slog.Warn("recording asset deletion retry failed")

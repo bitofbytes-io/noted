@@ -642,6 +642,17 @@ func TestIntegrationDraftReplyKeepsOwnRevision(t *testing.T) {
 	}
 }
 
+type delayedMarkerStore struct {
+	assets.Store
+	release, written chan struct{}
+}
+
+func (s delayedMarkerStore) DeferCleanup(owner, key string) error {
+	<-s.release
+	defer close(s.written)
+	return s.Store.DeferCleanup(owner, key)
+}
+
 // Both outcomes of a lost COMMIT acknowledgement must survive a restart.
 // A live file stays readable and a rolled-back write is eventually deleted.
 func TestIntegrationRecoverUncertainWrites(t *testing.T) {
@@ -685,7 +696,26 @@ func TestIntegrationRecoverUncertainWrites(t *testing.T) {
 	s.recoverWrite(ctx, owner, live.Key)
 	expired, cancel := context.WithCancel(ctx)
 	cancel()
-	s.recoverWrite(expired, owner, orphan.Key)
+	// A stalled mount must not keep an expired request open. The marker
+	// still needs to be written when the mount comes back.
+	delayed := delayedMarkerStore{s.store, make(chan struct{}), make(chan struct{})}
+	returned := make(chan struct{})
+	go func() {
+		NewService(pool, delayed).recoverWrite(expired, owner, orphan.Key)
+		close(returned)
+	}()
+	select {
+	case <-returned:
+		close(delayed.release)
+	case <-time.After(time.Second):
+		close(delayed.release)
+		t.Fatal("recovery waited for a stalled marker write")
+	}
+	select {
+	case <-delayed.written:
+	case <-ctx.Done():
+		t.Fatal("marker was abandoned after timeout")
+	}
 	s = restart()
 	if err := s.CleanupImports(ctx); err == nil {
 		t.Fatal("expected a deferred retry while the writer holds the lock")

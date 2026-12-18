@@ -7,6 +7,7 @@ import (
 
 	"github.com/bitofbytes-io/noted/internal/assets"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/sync/singleflight"
 )
 
 var ErrNotFound = errors.New("not found")
@@ -14,6 +15,7 @@ var ErrNotFound = errors.New("not found")
 type Service struct {
 	pool           *pgxpool.Pool
 	store          assets.Store
+	recovery       singleflight.Group
 	maxUploadBytes int64
 	imslp          *imslpSearcher
 	shortcuts      *userLimiter
