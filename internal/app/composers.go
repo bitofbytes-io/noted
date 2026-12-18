@@ -226,7 +226,7 @@ func (s *Service) PreviewComposerMerge(ctx context.Context, owner string, input 
 	if err != nil {
 		return ComposerPreview{}, err
 	}
-	tx, err := s.importTx(ctx, owner)
+	tx, err := s.ownerTx(ctx, owner)
 	if err != nil {
 		return ComposerPreview{}, err
 	}
@@ -242,7 +242,7 @@ func (s *Service) MergeComposers(ctx context.Context, owner string, input Compos
 	if len(input.Fingerprint) != 64 {
 		return ComposerPreview{}, invalid("a current merge preview is required")
 	}
-	tx, err := s.importTx(ctx, owner)
+	tx, err := s.ownerTx(ctx, owner)
 	if err != nil {
 		return ComposerPreview{}, err
 	}

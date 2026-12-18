@@ -83,6 +83,8 @@ func main() {
 	defer stop()
 	if err := server.Shutdown(shutdown); err != nil {
 		slog.Error("API shutdown failed", "error", err)
+	} else if err := service.WaitForAssetRecovery(shutdown); err != nil {
+		slog.Error("asset recovery still pending at shutdown", "error", err)
 	}
 	if metricsServer != nil {
 		if err := metricsServer.Shutdown(shutdown); err != nil {

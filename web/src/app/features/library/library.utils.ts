@@ -45,13 +45,14 @@ export function filterAndSort(pieces: readonly PieceSummary[], view: LibraryView
     terms: query,
     parts: catalogueTerms(view.query, true).join(' '),
   };
-  const ranks = new Map(shown.map((piece) => [piece.id, matchRank(piece, prefix, words)]));
-  return shown.sort(
-    (a, b) =>
-      exactTermRank(a.searchText, words) - exactTermRank(b.searchText, words) ||
-      ranks.get(a.id)! - ranks.get(b.id)! ||
-      order(a, b),
-  );
+  return shown
+    .map((piece) => ({
+      piece,
+      exact: exactTermRank(piece.searchText, words),
+      match: matchRank(piece, prefix, words),
+    }))
+    .sort((a, b) => a.exact - b.exact || a.match - b.match || order(a.piece, b.piece))
+    .map(({ piece }) => piece);
 }
 
 /** The library's address: /?q=bach&show=favorites&sort=composer. */

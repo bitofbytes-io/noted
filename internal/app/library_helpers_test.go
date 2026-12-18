@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -29,4 +30,15 @@ func developmentUser(t *testing.T, ctx context.Context, pool *pgxpool.Pool) app.
 		}
 	})
 	return user
+}
+
+var libraryChecksum = strings.Repeat("a", 64)
+
+func addLibraryPDF(t *testing.T, ctx context.Context, pool *pgxpool.Pool, pieceID string, pages int) {
+	t.Helper()
+	if _, err := pool.Exec(ctx, `
+ INSERT INTO piece_pdfs (piece_id,storage_key,original_filename,size_bytes,checksum_sha256,page_count)
+ VALUES ($1,$2,'score.pdf',10,$3,$4)`, pieceID, uuid.NewString(), libraryChecksum, pages); err != nil {
+		t.Fatal(err)
+	}
 }

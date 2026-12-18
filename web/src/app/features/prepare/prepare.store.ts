@@ -94,9 +94,22 @@ export class PrepareStore implements OnDestroy {
   }
 
   async load() {
+    if (this.locked || this.destroyed) return;
+    this.busy.set(true);
+    let replaced = false;
+    clearTimeout(this.saveTimer);
     try {
+      // A reload supersedes local changes, including a failed save. Wait for
+      // the in-flight write so its reply cannot rewind the reloaded revision.
+      while (this.pendingSave) await this.pendingSave.catch(() => {});
+      if (this.destroyed) return;
       const id = this.route.snapshot.paramMap.get('draftId')!;
       const d = await firstValueFrom(this.api.importDraft(id));
+      if (this.destroyed) return;
+      replaced = true;
+      this.dirty = false;
+      this.saved.set('');
+      this.error.set('');
       if (d.finalized && d.pieceId) {
         await this.router.navigate(['/reader', d.pieceId]);
         return;
@@ -106,14 +119,23 @@ export class PrepareStore implements OnDestroy {
       this.sourceMode.set(this.route.snapshot.queryParamMap.get('source') || 'all');
       this.rangeSourceId = d.sources[0]?.id || '';
       this.imslp.link = isIMSLPWorkLink(d.metadata.sourceUrl) ? d.metadata.sourceUrl : '';
-      this.step.set(d.manifest.pages.length ? 'pages' : 'source');
       this.preview.reconcileKeys();
-      void this.renderThumbnails();
-      setTimeout(() => void this.renderThumbnails());
-      await this.preview.render();
+      this.setStep(d.manifest.pages.length ? 'pages' : 'source');
     } catch (e) {
       this.error.set(errorMessage(e));
+      return;
+    } finally {
+      this.busy.set(false);
+      if (!replaced) this.resumeEdits();
     }
+    await this.preview.render();
+  }
+
+  /** Restore only work interrupted by the lock, never retry a rejected PATCH here. */
+  private resumeEdits() {
+    if (this.destroyed) return;
+    if (this.dirty && this.saveTimer !== undefined) this.mark();
+    this.preview.resumeDeferred();
   }
 
   ngOnDestroy() {
@@ -155,6 +177,7 @@ export class PrepareStore implements OnDestroy {
     if (!d || d.sources.length || d.pieceId || this.busy()) return;
     this.busy.set(true);
     try {
+      clearTimeout(this.saveTimer);
       await this.pendingSave;
       await firstValueFrom(this.api.deleteImport(d.id));
       this.dirty = false;
@@ -163,6 +186,7 @@ export class PrepareStore implements OnDestroy {
       this.error.set(errorMessage(e));
     } finally {
       this.busy.set(false);
+      if (this.dirty) this.resumeEdits();
     }
   }
 
@@ -191,18 +215,19 @@ export class PrepareStore implements OnDestroy {
     this.error.set('');
     this.discarding = true;
     clearTimeout(this.saveTimer);
-    this.dirty = false;
     try {
       // A failed autosave must not trap the user in a draft they chose to discard.
       await this.pendingSave?.catch(() => {});
-      this.dirty = false;
       await firstValueFrom(this.api.deleteImport(d.id));
+      this.dirty = false;
       await this.router.navigate(['/']);
     } catch (e) {
       this.error.set(errorMessage(e));
     } finally {
       this.discarding = false;
       this.busy.set(false);
+      // A failed discard retains local edits for an explicit save or retry.
+      this.preview.resumeDeferred();
     }
   }
 
@@ -240,13 +265,14 @@ export class PrepareStore implements OnDestroy {
 
   async persist(): Promise<void> {
     clearTimeout(this.saveTimer);
+    this.saveTimer = undefined;
     if (this.pendingSave) {
       await this.pendingSave;
       if (this.dirty) return this.persist();
       return;
     }
     const d = this.draft();
-    if (!d || d.finalized || !this.dirty) return;
+    if (!d || d.finalized || !this.dirty || this.discarding) return;
     const snapshot = structuredClone(d);
     this.dirty = false;
     this.pendingSave = (async () => {
@@ -257,7 +283,7 @@ export class PrepareStore implements OnDestroy {
         );
         this.saved.set(this.dirty ? 'Unsaved changes' : 'Draft saved');
       } catch (e) {
-        this.dirty = !this.discarding;
+        this.dirty = true;
         throw e;
       } finally {
         this.pendingSave = undefined;
@@ -292,12 +318,17 @@ export class PrepareStore implements OnDestroy {
   }
 
   async continue() {
+    if (this.locked) return;
+    this.busy.set(true);
     try {
       this.applyIMSLP();
       await this.persist();
-      this.setStep(this.step() === 'source' ? 'pages' : 'details');
+      if (!this.destroyed) this.setStep(this.step() === 'source' ? 'pages' : 'details');
     } catch (e) {
       this.error.set(errorMessage(e));
+    } finally {
+      this.busy.set(false);
+      this.resumeEdits();
     }
   }
 }

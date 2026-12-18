@@ -1,11 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ImportAsset, ImportDraft, MAX_PREPARED_PAGES, PageEdit } from '../../core/models';
 import { PrepareComponent } from './prepare.component';
 import { PrepareStore } from './prepare.store';
-import { PrepareApiMock, createPrepareFixture, draft } from './prepare-testing';
+import { PrepareApiMock, createPrepareFixture, draft, pdfSource } from './prepare-testing';
 import { routes } from '../../app.routes';
 import { canLeave } from '../../core/leave.guard';
 
@@ -163,7 +163,7 @@ describe('PrepareComponent', () => {
       showPages('a', 'b');
       store.selected.set(1);
       store.edits.toggle('b');
-      store.edits.change('angle', 2);
+      store.edits.changeAngle(2);
       api.importDraft.mockReturnValueOnce(
         of({ ...store.draft()!, manifest: { version: 1, pages: pages('c') } }),
       );
@@ -172,7 +172,7 @@ describe('PrepareComponent', () => {
 
       expect(store.page?.id).toBe('c');
       expect(store.selectedIDs().size).toBe(0);
-      store.edits.change('angle', 3);
+      store.edits.changeAngle(3);
       store.edits.undo();
       expect(store.page?.angle).toBeUndefined();
       store.edits.undo();
@@ -335,19 +335,63 @@ describe('PrepareComponent', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     vi.spyOn(router, 'navigate').mockResolvedValue(true);
 
-    let rejectSave!: (reason: Error) => void;
-    const pendingSave = new Promise<void>((_resolve, reject) => {
-      rejectSave = reject;
-    });
-    Reflect.set(store, 'pendingSave', pendingSave);
-
+    const save = new Subject<ImportDraft>();
+    api.updateImport.mockReturnValueOnce(save);
+    store.updateMetadata('title', 'Changed');
+    const pending = store.persist();
     const discard = store.discard();
-    rejectSave(new Error('autosave failed'));
+    save.error(new Error('autosave failed'));
+    await expect(pending).rejects.toThrow('autosave failed');
     await discard;
 
     expect(api.deleteImport).toHaveBeenCalledWith(draft.id);
     expect(router.navigate).toHaveBeenCalledWith(['/']);
     expect(store.error()).toBe('');
     expect(store.busy()).toBe(false);
+  });
+  it('retries unsent edits after delete fails and user elects to save', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    api.deleteImport.mockReturnValue(throwError(() => new Error('offline')));
+    store.updateMetadata('title', 'Updated');
+    await store.discard();
+    expect(store.error()).toContain('Offline');
+    await store.persist();
+    expect(api.updateImport).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the reload revision after delayed PATCH response', async () => {
+    const save = new Subject<ImportDraft>();
+    api.updateImport.mockReturnValueOnce(save);
+    store.error.set('Preview failed.');
+    store.updateMetadata('title', 'intermediate');
+    const writing = store.persist();
+    api.importDraft.mockReturnValueOnce(of({ ...draft, revision: 3 }));
+    const loading = store.load();
+    await Promise.resolve();
+    save.next({ ...draft, revision: 2 });
+    save.complete();
+    await Promise.all([writing, loading]);
+    expect(store.draft()?.revision).toBe(3);
+    expect(store.error()).toBe('');
+    expect(store.saved()).toBe('');
+  });
+
+  it('moves forward one step for a double tap while saving', async () => {
+    const save = new Subject<ImportDraft>();
+    api.updateImport.mockReturnValueOnce(save);
+    const current = {
+      ...structuredClone(draft),
+      sources: [pdfSource],
+      manifest: { ...draft.manifest, pages: [{ id: 'a', page: 0, sourceId: pdfSource.id }] },
+    };
+    vi.spyOn(store, 'renderThumbnails').mockResolvedValue();
+    store.draft.set(current);
+    store.mark();
+    const first = store.continue();
+    const second = store.continue();
+    save.next({ ...current, revision: 2 });
+    save.complete();
+    await Promise.all([first, second]);
+    expect(store.step()).toBe('pages');
   });
 });

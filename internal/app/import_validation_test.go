@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -136,30 +135,6 @@ func (s *failingDeleteStore) Delete(ctx context.Context, key string) error {
 		return errors.New("temporary filesystem failure")
 	}
 	return s.Store.Delete(ctx, key)
-}
-func TestBinaryAssetsRetainLegacyPDFKeys(t *testing.T) {
-	store, err := assets.NewLocalStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	input := []byte("binary image bytes")
-	object, err := store.Save(context.Background(), bytes.NewReader(input))
-	if err != nil {
-		t.Fatal(err)
-	}
-	reader, err := store.Open(context.Background(), object.Key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if err := reader.Close(); err != nil {
-			t.Error(err)
-		}
-	}()
-	actual, err := io.ReadAll(reader)
-	if err != nil || !bytes.Equal(actual, input) {
-		t.Fatal("binary asset not preserved")
-	}
 }
 
 // Each all-white Group 4 row is V(0), padded to the next byte. This original

@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"io"
 	"os"
 	"testing"
 )
@@ -68,4 +69,20 @@ func storeLegacyPDF(t *testing.T, ctx context.Context, s *Service, pieceID, file
 	if _, err = s.pool.Exec(ctx, `UPDATE pieces SET content_revision=content_revision+1 WHERE id=$1`, pieceID); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func readPiecePDF(t *testing.T, ctx context.Context, s *Service, owner, id string) []byte {
+	t.Helper()
+	_, reader, err := s.PDFSource(ctx, owner, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := io.ReadAll(reader)
+	if closeErr := reader.Close(); closeErr != nil {
+		t.Error(closeErr)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }

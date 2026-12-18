@@ -101,8 +101,7 @@ func suggestionQuery(owner string, options ListOptions) (string, []any, error) {
 		where = append(where, fmt.Sprintf("p.status=ANY($%d::text[])", len(args)))
 	}
 	args = append(args, suggestionLimit)
-	query := `SELECT p.id,p.title,p.composer,p.aliases,p.favorite,p.status,p.listening_url,
- f.page_count,r.updated_at,p.created_at,p.search_text FROM ` + pieceTables + ` WHERE ` + strings.Join(where, " AND ") + `
+	query := `SELECT ` + summaryColumns + ` FROM ` + pieceTables + ` WHERE ` + strings.Join(where, " AND ") + `
  ORDER BY (` + strings.Join(scores, " + ") + `) DESC, ` + titleOrder + fmt.Sprintf(" LIMIT $%d", len(args))
 	return query, args, nil
 }
@@ -114,9 +113,8 @@ func (s *Service) SuggestPieces(ctx context.Context, owner string, options ListO
 	if err != nil {
 		return nil, err
 	}
-	result := []PieceSummary{}
 	if query == "" {
-		return result, nil
+		return []PieceSummary{}, nil
 	}
 	if !s.suggestions.allow(owner) {
 		return nil, ErrSuggestionsThrottled
@@ -135,17 +133,5 @@ func (s *Service) SuggestPieces(ctx context.Context, owner string, options ListO
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var p PieceSummary
-		var pages *int
-		if err := rows.Scan(&p.ID, &p.Title, &p.Composer, &p.Aliases, &p.Favorite, &p.Status, &p.ListeningURL, &pages, &p.LastPlayedAt, &p.CreatedAt, &p.SearchText); err != nil {
-			return nil, err
-		}
-		if pages != nil {
-			p.PDF = &SummaryPDF{PageCount: *pages, ContentURL: "/api/pieces/" + p.ID + "/pdf"}
-		}
-		result = append(result, p)
-	}
-	return result, rows.Err()
+	return pgx.CollectRows(rows, scanSummary)
 }

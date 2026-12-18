@@ -1,3 +1,4 @@
+import { testPiece } from './piece-testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import vectors from '../../../../../testdata/composer-surname-vectors.json';
 import { Piece, PieceSummary } from '../../core/models';
@@ -12,7 +13,6 @@ import {
   listeningUrlError,
   paramsOfView,
   playedText,
-  summaryOf,
   viewFromParams,
 } from './library.utils';
 
@@ -30,23 +30,11 @@ describe('composerSurname', () => {
 });
 
 function summary(fields: Partial<Piece> & Pick<Piece, 'title'>): PieceSummary {
-  return summaryOf({
+  return testPiece({
     id: fields.title,
-    composer: '',
-    favorite: false,
-    status: 'playing',
-    sourceUrl: '',
-    listeningUrl: '',
-    notes: '',
-    aliases: '',
-    opus: '',
-    musicKey: '',
-    createdAt: '2026-10-01T09:00:00Z',
-    updatedAt: '2026-10-01T09:00:00Z',
     pdf: { pageCount: 1, contentUrl: '' } as Piece['pdf'],
-    lastPlayedAt: null,
     ...fields,
-  } as Piece);
+  });
 }
 
 const titles = (pieces: PieceSummary[]) => pieces.map((piece) => piece.title);
@@ -152,6 +140,17 @@ describe('filterAndSort', () => {
       'Ballade No. 4',
       'Allegro',
       'Fireball',
+    ]);
+  });
+
+  it('ranks a whole term above a title prefix', () => {
+    const pieces = ['Nocturne', 'Prelude Op. 28 No. 4', 'Gymnopédie No. 1'].map((title) =>
+      summary({ title }),
+    );
+    expect(titles(filterAndSort(pieces, view({ query: 'no' })))).toEqual([
+      'Gymnopédie No. 1',
+      'Prelude Op. 28 No. 4',
+      'Nocturne',
     ]);
   });
 
@@ -290,6 +289,7 @@ describe('matchParts', () => {
     expect(marked('Sonata KV 545', 'k545')).toBe('Sonata [KV 545]');
     expect(marked('Prelude and Fugue BWV 846', 'bwv846')).toBe('Prelude and Fugue [BWV 846]');
     expect(marked('Prelude Op. 28 No. 4', 'op28 no4')).toBe('Prelude [Op. 28] [No. 4]');
+    expect(marked('Prelude Op. 28/4', 'no4')).toBe('Prelude Op. 28/[4]');
     expect(marked('n° 4', 'no4')).toBe('[n° 4]');
     expect(marked('cis-Moll', 'cis-moll')).toBe('[cis-Moll]');
     expect(marked('Nocturne in C♯ minor', 'cis-moll')).toBe('Nocturne in [C♯ minor]');

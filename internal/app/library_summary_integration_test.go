@@ -2,11 +2,9 @@ package app_test
 
 import (
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/bitofbytes-io/noted/internal/app"
-	"github.com/google/uuid"
 )
 
 func TestIntegrationLibrarySummaries(t *testing.T) {
@@ -22,11 +20,7 @@ func TestIntegrationLibrarySummaries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO piece_pdfs (piece_id, storage_key, original_filename, size_bytes, checksum_sha256, page_count)
-		VALUES ($1, $2, 'score.pdf', 10, $3, 3)`, humoresque.ID, uuid.NewString(), strings.Repeat("a", 64)); err != nil {
-		t.Fatal(err)
-	}
+	addLibraryPDF(t, ctx, pool, humoresque.ID, 3)
 	if _, err := pool.Exec(ctx, `INSERT INTO reader_states (piece_id) VALUES ($1)`, humoresque.ID); err != nil {
 		t.Fatal(err)
 	}

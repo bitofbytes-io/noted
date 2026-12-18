@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/bitofbytes-io/noted/internal/assets"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestIntegrationImports(t *testing.T) {
@@ -181,17 +183,7 @@ func TestIntegrationImports(t *testing.T) {
 	if err != nil || retry.ID != piece.ID {
 		t.Fatalf("finalize retry: %v %+v", err, retry)
 	}
-	_, reader, err := s.PDFSource(ctx, owner, piece.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	actual, err := io.ReadAll(reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := reader.Close(); err != nil {
-		t.Error(err)
-	}
+	actual := readPiecePDF(t, ctx, s, owner, piece.ID)
 	if !bytes.Equal(actual, pdf) {
 		t.Fatal("no-op changed PDF bytes")
 	}
@@ -313,12 +305,17 @@ func TestIntegrationImports(t *testing.T) {
 	if err = s.DeleteImport(ctx, owner, retryDraft.ID); err != nil {
 		t.Fatal(err)
 	}
+	var beforeRetry time.Time
+	if err := pool.QueryRow(ctx, "SELECT now()").Scan(&beforeRetry); err != nil {
+		t.Fatal(err)
+	}
 	unreliable := NewService(pool, &failingDeleteStore{Store: s.store, failures: 100})
 	if err = unreliable.CleanupImports(ctx); err != nil {
 		t.Fatal(err)
 	}
 	var attempts int
-	if err = pool.QueryRow(ctx, `SELECT attempts FROM asset_deletion_queue WHERE storage_key=$1`, retryKey).Scan(&attempts); err != nil || attempts < 1 {
+	var requeued time.Time
+	if err = pool.QueryRow(ctx, `SELECT attempts, queued_at FROM asset_deletion_queue WHERE storage_key=$1`, retryKey).Scan(&attempts, &requeued); err != nil || attempts < 1 || requeued.Before(beforeRetry) {
 		t.Fatalf("durable retry missing %d %v", attempts, err)
 	}
 	if err = s.CleanupImports(ctx); err != nil {
@@ -435,13 +432,15 @@ func TestIntegrationPiecePatchWaitsForFinalize(t *testing.T) {
 	defer ticker.Stop()
 	for {
 		var waiting bool
-		if err = pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND (query LIKE '%pg_advisory_xact_lock%' OR query LIKE '%UPDATE pieces SET title%'))`).Scan(&waiting); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND (query LIKE '%pg_advisory_xact_lock%' OR query LIKE '%UPDATE pieces SET title%'))`).Scan(&waiting); err != nil {
 			t.Fatal(err)
 		}
 		if waiting {
 			break
 		}
 		select {
+		case err := <-patchDone:
+			t.Fatalf("operation ended before the writer released its lock: %v", err)
 		case <-ticker.C:
 		case <-ctx.Done():
 			t.Fatal(ctx.Err())
@@ -514,17 +513,7 @@ func TestIntegrationPreparationPageLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, reader, err := s.PDFSource(ctx, owner, piece.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	actual, err := io.ReadAll(reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := reader.Close(); err != nil {
-		t.Error(err)
-	}
+	actual := readPiecePDF(t, ctx, s, owner, piece.ID)
 	if piece.PDF.PageCount != MaxPreparedPages || !bytes.Equal(actual, data) {
 		t.Fatalf("unchanged preparation replaced the PDF: %d pages", piece.PDF.PageCount)
 	}
@@ -600,5 +589,163 @@ func TestIntegrationLegacyDraftKeepsNewerMetadata(t *testing.T) {
 	unchanged := legacyDraft()
 	if _, err = s.FinalizeImport(ctx, owner, unchanged.ID, unchanged.Revision, bytes.NewReader(data)); err != nil {
 		t.Fatalf("legacy draft with current metadata: %v", err)
+	}
+}
+
+// Run a second editor exactly after the writer releases its lock, before any
+// post-commit query. Only the first writer's connection has this tracer.
+type afterCommit func()
+
+func (f afterCommit) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
+	return ctx
+}
+
+func (f afterCommit) TraceQueryEnd(_ context.Context, _ *pgx.Conn, q pgx.TraceQueryEndData) {
+	if q.CommandTag.String() == "COMMIT" {
+		f()
+	}
+}
+
+func TestIntegrationDraftReplyKeepsOwnRevision(t *testing.T) {
+	ctx, pool := IntegrationPool(t, 10*time.Second, 0)
+	owner := integrationOwner(t, ctx, pool)
+	other := IntegrationService(t, pool)
+	d, err := other.CreateImport(ctx, owner, CreateImport{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := UpdateImport{Revision: d.Revision, Metadata: PieceInput{Title: "First"}, Manifest: d.Manifest}
+	cfg := pool.Config()
+	var second ImportDraft
+	var secondErr error
+	cfg.ConnConfig.Tracer = afterCommit(func() {
+		next := input
+		next.Revision++
+		next.Metadata.Notes = "second editor"
+		second, secondErr = other.UpdateImport(ctx, owner, d.ID, next)
+	})
+	writer, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	first, err := IntegrationService(t, writer).UpdateImport(ctx, owner, d.ID, input)
+	if err != nil || secondErr != nil || second.Revision != d.Revision+2 {
+		t.Fatalf("concurrent writes: %v, %v, final revision %d", err, secondErr, second.Revision)
+	}
+	if first.Revision != d.Revision+1 || first.Metadata.Notes != "" {
+		t.Fatalf("first reply adopted another edit: revision %d, notes %q", first.Revision, first.Metadata.Notes)
+	}
+	input.Revision = first.Revision
+	if _, err := other.UpdateImport(ctx, owner, d.ID, input); !errors.Is(err, ErrConflict) {
+		t.Fatalf("stale write should conflict, got %v", err)
+	}
+}
+
+type delayedMarkerStore struct {
+	assets.Store
+	release chan struct{}
+}
+
+func (s delayedMarkerStore) DeferCleanup(owner, key string) error {
+	<-s.release
+	return s.Store.DeferCleanup(owner, key)
+}
+
+// Both outcomes of a lost COMMIT acknowledgement must survive a restart.
+// A live file stays readable and a rolled-back write is eventually deleted.
+func TestIntegrationRecoverUncertainWrites(t *testing.T) {
+	ctx, pool := IntegrationPool(t, 10*time.Second, 3)
+	owner := integrationOwner(t, ctx, pool)
+	root := t.TempDir()
+	restart := func() *Service {
+		store, err := assets.NewLocalStore(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return NewService(pool, store)
+	}
+	s := restart()
+	piece, err := s.CreatePiece(ctx, owner, PieceInput{Title: "Committing"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pdf := ExercisePDF(t)
+	save := func() assets.Object {
+		obj, err := s.store.Save(ctx, bytes.NewReader(pdf))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return obj
+	}
+	live, orphan := save(), save()
+	writer, err := s.ownerTx(ctx, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Rollback(ctx) //nolint:errcheck // Release on assertion failure.
+	if _, err = writer.Exec(ctx, `
+		INSERT INTO piece_pdfs(piece_id,storage_key,original_filename,size_bytes,checksum_sha256,page_count)
+		VALUES($1,$2,'score.pdf',$3,$4,2)`, piece.ID, live.Key, live.Size, live.Checksum); err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate a lost acknowledgement while the lock is still held, then a
+	// second recovery that cannot even acquire a database connection.
+	s.recoverWrite(ctx, owner, live.Key)
+	expired, cancel := context.WithCancel(ctx)
+	cancel()
+	// A stalled mount must not keep an expired request open. The marker
+	// still needs to be written when the mount comes back.
+	delayed := delayedMarkerStore{s.store, make(chan struct{})}
+	interrupted := NewService(pool, delayed)
+	returned := make(chan struct{})
+	go func() {
+		interrupted.recoverWrite(expired, owner, orphan.Key)
+		close(returned)
+	}()
+	select {
+	case <-returned:
+		drainCtx, stop := context.WithTimeout(ctx, 20*time.Millisecond)
+		err := interrupted.WaitForAssetRecovery(drainCtx)
+		stop()
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("shutdown ignored blocked marker or deadline: %v", err)
+		}
+	case <-time.After(time.Second):
+		close(delayed.release)
+		t.Fatal("recovery waited for a stalled marker write")
+	}
+	close(delayed.release)
+	if err := interrupted.WaitForAssetRecovery(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s = restart()
+	if err := s.CleanupImports(ctx); err == nil {
+		t.Fatal("expected a deferred retry while the writer holds the lock")
+	}
+	if err := writer.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CleanupImports(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var queued bool
+	if err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM asset_deletion_queue WHERE storage_key=$1)`, live.Key).Scan(&queued); err != nil || queued {
+		t.Fatalf("committed PDF queued for deletion: %v %v", queued, err)
+	}
+	if !bytes.Equal(readPiecePDF(t, ctx, s, owner, piece.ID), pdf) {
+		t.Fatal("committed PDF changed")
+	}
+	if file, err := s.store.Open(ctx, orphan.Key); !errors.Is(err, os.ErrNotExist) {
+		if file != nil {
+			if err := file.Close(); err != nil {
+				t.Error(err)
+			}
+		}
+		t.Fatalf("unreferenced file survived retry: %v", err)
+	}
+	if err := s.store.RetryCleanup(ctx, func(context.Context, string, string) error { return errors.New("marker was not cleared") }); err != nil {
+		t.Fatal(err)
 	}
 }

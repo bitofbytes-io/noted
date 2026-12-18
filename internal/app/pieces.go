@@ -10,7 +10,23 @@ import (
 )
 
 func (s *Service) GetPiece(ctx context.Context, userID, id string) (Piece, error) {
-	row := s.pool.QueryRow(ctx, `
+	return getPiece(ctx, s.pool, userID, id)
+}
+
+type pieceQuerier interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+func commitPiece(ctx context.Context, tx pgx.Tx, owner, id string) (Piece, error) {
+	piece, err := getPiece(ctx, tx, owner, id)
+	if err != nil {
+		return Piece{}, err
+	}
+	return piece, tx.Commit(ctx)
+}
+
+func getPiece(ctx context.Context, q pieceQuerier, userID, id string) (Piece, error) {
+	row := q.QueryRow(ctx, `
 		SELECT `+pieceColumns+`
 		FROM `+pieceTables+`
 		WHERE p.id=$1 AND p.user_id=$2`, id, userID)
@@ -30,7 +46,7 @@ func (s *Service) CreatePiece(ctx context.Context, userID string, input PieceInp
 	if err != nil {
 		return Piece{}, err
 	}
-	tx, err := s.importTx(ctx, userID)
+	tx, err := s.ownerTx(ctx, userID)
 	if err != nil {
 		return Piece{}, err
 	}
@@ -47,10 +63,7 @@ func (s *Service) CreatePiece(ctx context.Context, userID string, input PieceInp
 	if err != nil {
 		return Piece{}, err
 	}
-	if err = tx.Commit(ctx); err != nil {
-		return Piece{}, err
-	}
-	return s.GetPiece(ctx, userID, id)
+	return commitPiece(ctx, tx, userID, id)
 }
 
 func (s *Service) UpdatePiece(
@@ -58,15 +71,12 @@ func (s *Service) UpdatePiece(
 	userID, id string,
 	patch PiecePatch,
 ) (Piece, error) {
-	tx, err := s.importTx(ctx, userID)
+	tx, err := s.ownerTx(ctx, userID)
 	if err != nil {
 		return Piece{}, err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // Best-effort transaction cleanup; keep the operation error and allow already-committed transactions.
-	current, err := scanPiece(tx.QueryRow(ctx, `SELECT `+pieceColumns+` FROM `+pieceTables+` WHERE p.id=$1 AND p.user_id=$2`, id, userID))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Piece{}, ErrNotFound
-	}
+	current, err := getPiece(ctx, tx, userID, id)
 	if err != nil {
 		return Piece{}, err
 	}
@@ -121,14 +131,11 @@ func (s *Service) UpdatePiece(
 	if tag.RowsAffected() == 0 {
 		return Piece{}, ErrNotFound
 	}
-	if err = tx.Commit(ctx); err != nil {
-		return Piece{}, err
-	}
-	return s.GetPiece(ctx, userID, id)
+	return commitPiece(ctx, tx, userID, id)
 }
 
 func (s *Service) DeletePiece(ctx context.Context, userID, id string) error {
-	tx, err := s.importTx(ctx, userID)
+	tx, err := s.ownerTx(ctx, userID)
 	if err != nil {
 		return err
 	}

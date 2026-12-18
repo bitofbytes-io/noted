@@ -209,13 +209,12 @@ export class LibraryStore implements OnDestroy {
     await this.remember({ librarySort: sort });
   }
 
-  async toggleFavorite(piece: PieceSummary, event: Event): Promise<void> {
-    event.stopPropagation();
+  async toggleFavorite(piece: PieceSummary): Promise<void> {
     try {
       const updated = await firstValueFrom(
         this.api.updatePiece(piece.id, { favorite: !piece.favorite }),
       );
-      this.updateRow(piece.id, summaryOf(updated));
+      this.updateRow(piece.id, { favorite: updated.favorite });
     } catch (error) {
       this.error.set(errorMessage(error));
     }
@@ -322,9 +321,9 @@ export class LibraryStore implements OnDestroy {
   private async saveStatus(id: string, status: PieceStatus, pending: StatusSave): Promise<void> {
     if (pending.latest !== status) return;
     try {
-      const updated = summaryOf(await firstValueFrom(this.api.updatePiece(id, { status })));
+      const updated = await firstValueFrom(this.api.updatePiece(id, { status }));
       pending.saved = updated.status;
-      if (pending.latest === status) this.updateRow(id, updated);
+      if (pending.latest === status) this.updateRow(id, { status: updated.status });
     } catch (error) {
       if (pending.latest !== status) return;
       this.error.set(errorMessage(error));

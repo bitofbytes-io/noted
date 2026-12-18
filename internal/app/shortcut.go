@@ -1,11 +1,9 @@
 package app
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"io"
-	"log/slog"
 )
 
 // ErrNotPDF means a Send to Noted upload was not a PDF.
@@ -35,22 +33,10 @@ func (s *Service) AllowShortcutImport(owner string) bool {
 // own Add downloaded PDF. The filename is stored as the source's name and is
 // never a storage path.
 func (s *Service) ShortcutImport(ctx context.Context, owner, filename string, reader io.Reader) (ShortcutImport, error) {
-	data, err := io.ReadAll(io.LimitReader(reader, s.importLimit()+1))
+	source, err := s.readSource(reader, true)
 	if err != nil {
 		return ShortcutImport{}, err
 	}
-	if int64(len(data)) > s.importLimit() {
-		return ShortcutImport{}, ErrImportLimit
-	}
-	// Images are valid draft sources elsewhere, but the Shortcut sends PDFs only.
-	if !bytes.HasPrefix(data, []byte("%PDF-")) {
-		return ShortcutImport{}, ErrNotPDF
-	}
-	mime, pages, width, height, err := ValidateImportBytes(data)
-	if err != nil {
-		return ShortcutImport{}, err
-	}
-	source := validatedSource{data: data, mime: mime, pages: pages, width: width, height: height}
 
 	var work *IMSLPWork
 	if number, ok := imslpFileNumberOf(filename); ok {
@@ -62,17 +48,17 @@ func (s *Service) ShortcutImport(ctx context.Context, owner, filename string, re
 	if work != nil {
 		input.SourceURL = work.URL
 	}
-	d, err := s.createImport(ctx, owner, input, work)
+	tx, err := s.ownerTx(ctx, owner)
 	if err != nil {
 		return ShortcutImport{}, err
 	}
-	// Without a work the title comes from the filename, as for any first upload.
-	attached, err := s.attachSource(ctx, owner, d.ID, filename, d.Revision, source)
+	defer tx.Rollback(ctx) //nolint:errcheck // Best-effort cleanup after commit or failure.
+	d, err := s.createImportTx(ctx, tx, owner, input, work)
 	if err != nil {
-		// Do not leave an empty draft behind for a file that never arrived.
-		if cleanupErr := s.DeleteImport(context.WithoutCancel(ctx), owner, d.ID); cleanupErr != nil {
-			slog.Warn("removing failed shortcut draft failed")
-		}
+		return ShortcutImport{}, err
+	}
+	attached, err := s.attachSource(ctx, tx, owner, d, filename, source)
+	if err != nil {
 		return ShortcutImport{}, err
 	}
 	return shortcutResult(attached, filename), nil

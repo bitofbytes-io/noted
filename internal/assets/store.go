@@ -31,6 +31,10 @@ type Store interface {
 	Save(context.Context, io.Reader) (Object, error)
 	Open(context.Context, string) (ReadSeekCloser, error)
 	Delete(context.Context, string) error
+	// A failed write can outlive a database outage. Keep its opaque identifiers
+	// until recovery confirms a live reference or durably queues the deletion.
+	DeferCleanup(owner, key string) error
+	RetryCleanup(ctx context.Context, recoverKey func(context.Context, string, string) error) error
 	// Check reports whether the store's backing storage is reachable.
 	Check(context.Context) error
 }

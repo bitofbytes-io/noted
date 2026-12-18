@@ -1,4 +1,4 @@
-import { Subject, throwError } from 'rxjs';
+import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { Piece } from '../../core/models';
 import { libraryFixture, TestPiece, testPiece } from './library-testing';
@@ -115,39 +115,44 @@ describe('LibraryComponent status and filter', () => {
     expect(select().value).toBe('shelved');
   });
 
-  it('puts a row back to its saved status when a status change fails', async () => {
-    const { api, root, render } = await libraryFixture({
-      preferences: { libraryFilter: 'all' },
-      rows: [row('a', 'playing')],
-    });
-    api.updatePiece.mockImplementationOnce(() => throwError(() => new Error('offline')));
-    const select = root.querySelector('.row-status select') as HTMLSelectElement;
-    select.value = 'shelved';
-    select.dispatchEvent(new Event('change'));
-    await vi.waitFor(async () => {
+  it.each(['succeeds', 'fails'])(
+    'keeps a newer favorite when a delayed status change %s',
+    async (outcome) => {
+      const { api, root, render } = await libraryFixture({
+        preferences: { libraryFilter: 'all' },
+        rows: [row('a', 'playing')],
+      });
+      const status = new Subject<TestPiece>();
+      api.updatePiece.mockReturnValueOnce(status);
+      const select = root.querySelector('.row-status select') as HTMLSelectElement;
+      select.value = 'learning';
+      select.dispatchEvent(new Event('change'));
       await render();
-      expect(root.querySelector('.notice')?.textContent).toContain('Offline.');
-    });
-    expect((root.querySelector('.row-status select') as HTMLSelectElement).value).toBe('playing');
-  });
 
-  it('keeps a favorite saved while a status change fails', async () => {
-    const { api, root, render } = await libraryFixture({
-      preferences: { libraryFilter: 'all' },
-      rows: [row('a', 'playing')],
-    });
-    const status = new Subject<TestPiece>();
-    api.updatePiece.mockReturnValueOnce(status);
-    const select = root.querySelector('.row-status select') as HTMLSelectElement;
+      (root.querySelector('[aria-label="Add to favorites"]') as HTMLButtonElement).click();
+      await render();
+      if (outcome === 'fails') status.error(new Error('offline'));
+      else status.next(row('a', 'learning'));
+      await render();
+      if (outcome === 'fails')
+        expect(root.querySelector('.notice')?.textContent).toContain('Offline.');
+      expect(select.value).toBe(outcome === 'fails' ? 'playing' : 'learning');
+      expect(root.querySelector('[aria-label="Remove from favorites"]')).not.toBeNull();
+    },
+  );
+
+  it('keeps a newer status when an earlier favorite change finishes', async () => {
+    const { api, root, render } = await libraryFixture({ rows: [row('a', 'playing')] });
+    const favorite = new Subject<TestPiece>();
+    api.updatePiece.mockReturnValueOnce(favorite);
+    root.querySelector<HTMLButtonElement>('[aria-label="Add to favorites"]')!.click();
+    const select = root.querySelector<HTMLSelectElement>('.row-status select')!;
     select.value = 'learning';
     select.dispatchEvent(new Event('change'));
     await render();
-
-    (root.querySelector('[aria-label="Add to favorites"]') as HTMLButtonElement).click();
+    favorite.next(row('a', 'playing', true));
     await render();
-    status.error(new Error('offline'));
-    await render();
-    expect(root.querySelector('.notice')?.textContent).toContain('Offline.');
+    expect(select.value).toBe('learning');
     expect(root.querySelector('[aria-label="Remove from favorites"]')).not.toBeNull();
   });
 });

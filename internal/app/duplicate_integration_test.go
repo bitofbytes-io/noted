@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"sort"
 	"testing"
 	"time"
@@ -70,14 +69,8 @@ func TestIntegrationDuplicateFinalize(t *testing.T) {
 		t.Fatal("warning used submitted bytes instead of the preserved saved PDF", err)
 	}
 	for _, piece := range []FinalizeResult{first, second} {
-		_, reader, err := service.PDFSource(ctx, owner, piece.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		data, readErr := io.ReadAll(reader)
-		closeErr := reader.Close()
-		if readErr != nil || closeErr != nil || !bytes.Equal(data, pdf) {
-			t.Fatal("copies not independently readable", readErr, closeErr)
+		if !bytes.Equal(readPiecePDF(t, ctx, service, owner, piece.ID), pdf) {
+			t.Fatal("copies not independently readable")
 		}
 	}
 	encoded, err := json.Marshal(second)

@@ -2,11 +2,9 @@ package app_test
 
 import (
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/bitofbytes-io/noted/internal/app"
-	"github.com/google/uuid"
 )
 
 func TestIntegrationLibrarySorts(t *testing.T) {
@@ -14,7 +12,6 @@ func TestIntegrationLibrarySorts(t *testing.T) {
 	owner := developmentUser(t, ctx, pool)
 	other := developmentUser(t, ctx, pool)
 
-	checksum := strings.Repeat("a", 64)
 	// Added a minute apart in this order, so Recently added lists them in reverse.
 	added := 10
 	create := func(title, composer string, playedMinutesAgo *int, pdf bool) app.Piece {
@@ -29,11 +26,7 @@ func TestIntegrationLibrarySorts(t *testing.T) {
 			t.Fatal(err)
 		}
 		if pdf {
-			if _, err := pool.Exec(ctx, `
-				INSERT INTO piece_pdfs (piece_id, storage_key, original_filename, size_bytes, checksum_sha256, page_count)
-				VALUES ($1, $2, 'score.pdf', 10, $3, 2)`, piece.ID, uuid.NewString(), checksum); err != nil {
-				t.Fatal(err)
-			}
+			addLibraryPDF(t, ctx, pool, piece.ID, 2)
 		}
 		if playedMinutesAgo != nil {
 			if _, err := pool.Exec(ctx, `
@@ -97,7 +90,7 @@ func TestIntegrationLibrarySorts(t *testing.T) {
 		t.Fatalf("unplayed piece = %+v, error = %v", pieces, err)
 	}
 	state, err := service.PutReaderState(ctx, owner.ID, nocturne.ID, app.ReaderState{
-		PDFChecksumSHA256: checksum, Mode: "page", LastPage: 2, Zoom: 1, ScrollSpeed: 5,
+		PDFChecksumSHA256: libraryChecksum, Mode: "page", LastPage: 2, Zoom: 1, ScrollSpeed: 5,
 	})
 	if err != nil {
 		t.Fatal(err)

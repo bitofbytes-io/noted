@@ -22,7 +22,6 @@ import {
   PIECE_STATUSES,
   Piece,
   PieceInput,
-  PieceStatus,
   PieceSummary,
   Session,
 } from '../../core/models';
@@ -37,7 +36,7 @@ import { LibraryStore } from './library.store';
 import { listeningUrlError } from './library.utils';
 
 /** The details form always carries a status and aliases, unlike an import draft's metadata. */
-type PieceForm = PieceInput & { status: PieceStatus; aliases: string };
+type PieceForm = Required<PieceInput>;
 
 @Component({
   selector: 'app-library',
@@ -91,7 +90,7 @@ export class LibraryComponent {
   protected readonly signingOut = signal(false);
   /** The whole piece in the details form, with its notes and source. */
   protected editing: Piece | null = null;
-  protected form: PieceForm = emptyPiece();
+  protected form: PieceForm = pieceForm();
   /** Ignores a details read that finishes after another row's details were asked for. */
   private editRequest = 0;
 
@@ -155,19 +154,16 @@ export class LibraryComponent {
   /** Opens Prepare for the piece, which is how a PDF is added, edited or replaced. */
   async editPages(): Promise<void> {
     if (!this.editing || this.saving() || this.tooLongToPrepare(this.editing)) return;
-    if (this.editorDirty()) {
-      const saved = await this.persistEditor();
-      if (!saved || !this.editing) return;
-    }
+    const saved = await this.persistEditor();
+    if (!saved) return;
     this.editor()?.nativeElement.close();
-    await this.beginImport(this.editing);
+    await this.beginImport(saved);
   }
 
-  async beginImport(piece?: Piece, event?: Event, mode = 'all'): Promise<void> {
-    event?.stopPropagation();
+  async beginImport(piece?: Piece): Promise<void> {
     try {
       const draft = await firstValueFrom(this.api.createImport(piece?.id));
-      await this.router.navigate(['/prepare', draft.id], { queryParams: { source: mode } });
+      await this.router.navigate(['/prepare', draft.id], { queryParams: { source: 'all' } });
     } catch (error) {
       this.error.set(errorMessage(error));
     }
@@ -181,13 +177,12 @@ export class LibraryComponent {
     this.editRequest++;
     this.error.set('');
     this.editing = null;
-    this.form = emptyPiece();
+    this.form = pieceForm();
     this.editor()?.nativeElement.showModal();
   }
 
   /** Reads the whole piece, which a library row leaves out, then opens its details. */
-  async openEdit(row: PieceSummary, event?: Event): Promise<void> {
-    event?.stopPropagation();
+  async openEdit(row: PieceSummary): Promise<void> {
     const request = ++this.editRequest;
     this.error.set('');
     let piece: Piece;
@@ -199,18 +194,7 @@ export class LibraryComponent {
     }
     if (request !== this.editRequest) return;
     this.editing = piece;
-    this.form = {
-      title: piece.title,
-      composer: piece.composer,
-      favorite: piece.favorite,
-      status: piece.status,
-      sourceUrl: piece.sourceUrl,
-      listeningUrl: piece.listeningUrl,
-      notes: piece.notes,
-      aliases: piece.aliases,
-      opus: piece.opus ?? '',
-      musicKey: piece.musicKey ?? '',
-    };
+    this.form = pieceForm(piece);
     // The form fields are not signals, and nothing else marks the view after the read.
     this.changes.markForCheck();
     this.editor()?.nativeElement.showModal();
@@ -264,26 +248,17 @@ export class LibraryComponent {
     }
   }
 
-  private editorDirty(): boolean {
-    const piece = this.editing;
-    if (!piece) return false;
-    return (
-      this.form.title !== piece.title ||
-      this.form.composer !== piece.composer ||
-      this.form.favorite !== piece.favorite ||
-      this.form.status !== piece.status ||
-      this.form.sourceUrl !== piece.sourceUrl ||
-      this.form.listeningUrl.trim() !== piece.listeningUrl ||
-      this.form.notes !== piece.notes ||
-      this.form.aliases !== piece.aliases ||
-      this.form.opus !== (piece.opus ?? '') ||
-      this.form.musicKey !== (piece.musicKey ?? '')
-    );
-  }
-
   private async persistEditor(): Promise<Piece | null> {
-    this.form.listeningUrl = this.form.listeningUrl.trim();
     if (this.saving()) return null;
+    this.form.listeningUrl = this.form.listeningUrl.trim();
+    // Omit untouched fields so an older dialog cannot overwrite another edit.
+    const original = pieceForm(this.editing);
+    const patch = Object.fromEntries(
+      (Object.keys(this.form) as (keyof PieceForm)[])
+        .filter((key) => this.form[key] !== original[key])
+        .map((key) => [key, this.form[key]]),
+    );
+    if (this.editing && !Object.keys(patch).length) return this.editing;
     if (!this.form.title.trim() || this.listeningUrlValidationError()) {
       this.error.set(this.listeningUrlValidationError() || 'Add a title first.');
       return null;
@@ -292,7 +267,7 @@ export class LibraryComponent {
     this.error.set('');
     try {
       const piece = this.editing
-        ? await firstValueFrom(this.api.updatePiece(this.editing.id, this.form))
+        ? await firstValueFrom(this.api.updatePiece(this.editing.id, patch))
         : await firstValueFrom(this.api.createPiece(this.form));
       this.editing = piece;
       return piece;
@@ -305,17 +280,17 @@ export class LibraryComponent {
   }
 }
 
-function emptyPiece(): PieceForm {
+function pieceForm(piece?: Piece | null): PieceForm {
   return {
-    title: '',
-    composer: '',
-    favorite: false,
-    status: 'playing',
-    sourceUrl: '',
-    listeningUrl: '',
-    notes: '',
-    aliases: '',
-    opus: '',
-    musicKey: '',
+    title: piece?.title ?? '',
+    composer: piece?.composer ?? '',
+    favorite: piece?.favorite ?? false,
+    status: piece?.status ?? 'playing',
+    sourceUrl: piece?.sourceUrl ?? '',
+    listeningUrl: piece?.listeningUrl ?? '',
+    notes: piece?.notes ?? '',
+    aliases: piece?.aliases ?? '',
+    opus: piece?.opus ?? '',
+    musicKey: piece?.musicKey ?? '',
   };
 }

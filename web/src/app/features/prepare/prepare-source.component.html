@@ -2,7 +2,7 @@
 @if (store.sourceMode() !== 'all') {
   <button
     class="btn-quiet accent back-to-sources"
-    [disabled]="store.busy()"
+    [disabled]="store.locked"
     (click)="store.chooseSource('all')"
   >
     Choose a different source
@@ -57,7 +57,12 @@
     <article class="imslp-entry">
       <h2>Find a score on IMSLP</h2>
       <p>Explore classical works, then choose and download an edition on IMSLP.</p>
-      <button class="btn-secondary" type="button" (click)="store.chooseSource('imslp')">
+      <button
+        class="btn-secondary"
+        type="button"
+        [disabled]="store.locked"
+        (click)="store.chooseSource('imslp')"
+      >
         Find a score on IMSLP
       </button>
     </article>

@@ -240,7 +240,12 @@ func responseCookie(response *httptest.ResponseRecorder, name string) *http.Cook
 func TestGoogleCallbackSignsInAndReturnsToTheRequestedPage(t *testing.T) {
 	google := newFakeGoogle(t)
 	authenticator := &fakeAuthenticator{returnPath: "/pieces/" + testPieceID + "?mode=scroll"}
-	response := callback(callbackHandler(authenticator, google), "state=state-1&code=code-1", "state-1")
+	handler := callbackHandler(authenticator, google)
+	handler.metrics = metrics.New()
+	response := callback(handler, "state=state-1&code=code-1", "state-1")
+	if got := failures(t, handler.metrics); len(got) != 0 {
+		t.Fatalf("failures recorded: %v", got)
+	}
 
 	if response.Code != http.StatusFound ||
 		response.Header().Get("Location") != "https://noted.example.test/pieces/"+testPieceID+"?mode=scroll" {

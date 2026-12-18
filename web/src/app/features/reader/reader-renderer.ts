@@ -105,6 +105,12 @@ export class ReaderRenderer {
     this.pageRenderInFlight = true;
     this.pageRenderPending = false;
     this.clearVisiblePage();
+    const requestChanged = () =>
+      this.generation !== generation ||
+      host.mode() !== 'page' ||
+      host.visiblePages().join() !== pageNumbers.join() ||
+      this.pageColumns() !== columns ||
+      this.pageBox(columns).key !== box.key;
     try {
       await Promise.all(
         pageNumbers.map((pageNumber, index) =>
@@ -113,11 +119,7 @@ export class ReaderRenderer {
       );
       const current = host.canvases();
       if (
-        this.generation === generation &&
-        host.mode() === 'page' &&
-        this.pageColumns() === columns &&
-        this.pageBox(columns).key === box.key &&
-        host.visiblePages().join() === pageNumbers.join() &&
+        !requestChanged() &&
         current?.length === targets.length &&
         current.toArray().every((canvas, index) => canvas.nativeElement === targets[index])
       ) {
@@ -139,6 +141,8 @@ export class ReaderRenderer {
           key: box.key,
         };
       }
+    } catch (error) {
+      if (!requestChanged()) throw error;
     } finally {
       // Safari counts canvas backing stores against a memory budget until they are collected.
       renderCanvases.forEach((canvas) => {
@@ -146,13 +150,7 @@ export class ReaderRenderer {
         canvas.height = 0;
       });
       this.pageRenderInFlight = false;
-      const requestChanged =
-        this.generation !== generation ||
-        host.mode() !== 'page' ||
-        host.visiblePages().join() !== pageNumbers.join() ||
-        this.pageColumns() !== columns ||
-        this.pageBox(columns).key !== box.key;
-      if (this.pageRenderPending || requestChanged) {
+      if (this.pageRenderPending || requestChanged()) {
         this.pageRenderPending = false;
         host.requestRender();
       }
@@ -204,8 +202,8 @@ export class ReaderRenderer {
       this.scrollRenderRequests.set(pageNumber, request);
       const forgetFailedRequest = (error: unknown) => {
         request.settled = true;
-        if (this.scrollRenderRequests.get(pageNumber) === request)
-          this.scrollRenderRequests.delete(pageNumber);
+        if (this.scrollRenderRequests.get(pageNumber) !== request) return;
+        this.scrollRenderRequests.delete(pageNumber);
         throw error;
       };
       pending.push(

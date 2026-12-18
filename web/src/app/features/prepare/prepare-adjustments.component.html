@@ -41,7 +41,7 @@
         max="10"
         step=".1"
         [ngModel]="p.angle || 0"
-        (ngModelChange)="edits.change('angle', +$event)"
+        (ngModelChange)="edits.changeAngle(+$event)"
         (pointerdown)="edits.startGesture()"
         (pointerup)="edits.endGesture()"
         (pointercancel)="edits.endGesture()"
@@ -58,7 +58,7 @@
           max="10"
           step=".1"
           [ngModel]="p.angle || 0"
-          (ngModelChange)="edits.change('angle', +$event, angleInput)"
+          (ngModelChange)="edits.changeAngle(+$event, angleInput)"
           (blur)="edits.endGesture()"
           aria-label="Angle in degrees"
         />

@@ -1,9 +1,13 @@
+import { Subject } from 'rxjs';
 import { ElementRef, QueryList } from '@angular/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PdfDocument } from './pdf-document.service';
 import {
   destroyConstructedReaders,
   loadedReader,
+  mountReader,
+  initialReaderState,
+  readerApi,
   pageMetrics,
   ReaderOptions,
 } from './reader-testing';
@@ -16,6 +20,7 @@ beforeEach(() => {
 afterEach(() => {
   destroyConstructedReaders();
   vi.useRealTimers();
+  vi.restoreAllMocks();
   localStorage.clear();
 });
 
@@ -275,4 +280,28 @@ describe('ReaderComponent scroll rendering', () => {
     expect(renderPage.mock.calls.map((call) => call[1])).toEqual([1, 2, 2]);
     expect(canvases[1].width).toBe(200);
   });
+});
+
+it('does not load a PDF after leaving the reader', async () => {
+  const piece = new Subject<{ pdf: { checksumSha256: string; contentUrl: string } }>();
+  const load = vi.spyOn(PdfDocument.prototype, 'load').mockResolvedValue([]);
+  const fixture = mountReader({ ...readerApi(initialReaderState), piece: () => piece });
+  fixture.detectChanges();
+  expect(piece.observed).toBe(true);
+  fixture.destroy();
+  expect(piece.observed).toBe(false);
+  piece.next({ pdf: { checksumSha256: initialReaderState.pdfChecksumSha256, contentUrl: '/pdf' } });
+  piece.complete();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(load).not.toHaveBeenCalled();
+});
+
+it('reports an active page render failure and releases the wake lock', async () => {
+  const { component, renderPage } = renderReader();
+  const stop = vi.spyOn(Reflect.get(component, 'wakeLock'), 'stop');
+  renderPage.mockRejectedValueOnce(new Error('canvas unavailable'));
+  component.turnPage(1);
+  await vi.advanceTimersByTimeAsync(32);
+  expect(Reflect.get(component, 'error')()).toBe('Canvas unavailable.');
+  expect(stop).toHaveBeenCalled();
 });

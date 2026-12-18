@@ -22,12 +22,6 @@ describe('half-turn helpers', () => {
     expect(lastHalfTurnPosition(3)).toBe(4);
     expect(lastHalfTurnPosition(1)).toBe(0);
   });
-
-  it('round-trips a stored half-turn choice', () => {
-    const store = new Map<string, string>();
-    saveSpreadPreference('half', { setItem: (key, value) => void store.set(key, value) });
-    expect(loadSpreadPreference({ getItem: (key) => store.get(key) ?? null })).toBe('half');
-  });
 });
 
 describe('spread helpers', () => {
@@ -69,8 +63,10 @@ describe('spread helpers', () => {
 
   it('round-trips the choice and ignores storage that refuses writes', () => {
     const store = new Map<string, string>();
-    saveSpreadPreference('spread', { setItem: (key, value) => void store.set(key, value) });
-    expect(loadSpreadPreference({ getItem: (key) => store.get(key) ?? null })).toBe('spread');
+    for (const value of ['spread', 'half'] as const) {
+      saveSpreadPreference(value, { setItem: (key, value) => void store.set(key, value) });
+      expect(loadSpreadPreference({ getItem: (key) => store.get(key) ?? null })).toBe(value);
+    }
     expect(() =>
       saveSpreadPreference('single', {
         setItem: () => {

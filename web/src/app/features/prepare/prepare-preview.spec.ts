@@ -1,9 +1,9 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Subject } from 'rxjs';
+import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { MockInstance, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ImportAsset, PageEdit } from '../../core/models';
+import { ImportAsset, ImportDraft, PageEdit } from '../../core/models';
 import { preparedPhotoKey } from './prepare-processing';
-import { PrepareComponent } from './prepare.component';
 import { PrepareStore } from './prepare.store';
 import { createPrepareFixture, draft, photo } from './prepare-testing';
 
@@ -15,7 +15,6 @@ interface FinalAssemblyPayload {
 }
 
 describe('PreparePreview prepared pages', () => {
-  let fixture: ComponentFixture<PrepareComponent>;
   let store: PrepareStore;
   let openWindow: ReturnType<typeof vi.spyOn>;
   let run: MockInstance<PrepareStore['preview']['runWorker']>;
@@ -26,7 +25,7 @@ describe('PreparePreview prepared pages', () => {
   const edited: PageEdit = { id: 'edited', sourceId: photo.id, page: 0, paperCleanupStrength: 0.5 };
 
   beforeEach(async () => {
-    ({ fixture, store, openWindow } = await createPrepareFixture());
+    ({ store, openWindow } = await createPrepareFixture());
     vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     vi.useFakeTimers();
     background = [];
@@ -80,6 +79,49 @@ describe('PreparePreview prepared pages', () => {
     await store.transfer.save();
     return requests().find((payload) => payload.prepared) as FinalAssemblyPayload;
   };
+
+  it('resumes the pending preview and autosave if a reload fails', async () => {
+    showPages([structuredClone(plain)]);
+    store.step.set('pages');
+    const reload = new Subject<ImportDraft>();
+    vi.mocked(store.api.importDraft).mockReturnValueOnce(reload);
+    store.edits.changeAngle(3);
+    const loading = store.load();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(store.api.updateImport).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+    reload.error(new Error('offline'));
+    await loading;
+    await vi.advanceTimersByTimeAsync(550);
+    expect(store.error()).toContain('Offline');
+    expect(run.mock.calls[0]?.[0]).toMatchObject({ kind: 'preview', edit: { angle: 3 } });
+    expect(store.api.updateImport).toHaveBeenCalledOnce();
+    expect(vi.mocked(store.api.updateImport).mock.calls[0][0].manifest.pages[0].angle).toBe(3);
+  });
+
+  it.each(['succeeds', 'fails'])(
+    'refreshes the angle after a slow Continue save %s',
+    async (outcome) => {
+      showPages([structuredClone(plain)]);
+      store.step.set('pages');
+      vi.spyOn(store, 'renderThumbnails').mockResolvedValue();
+      const save = new Subject<ImportDraft>();
+      vi.mocked(store.api.updateImport).mockReturnValueOnce(save);
+      store.edits.changeAngle(3);
+      const advancing = store.continue();
+      await vi.advanceTimersByTimeAsync(300);
+      expect(run).not.toHaveBeenCalled();
+
+      if (outcome === 'fails') save.error(new Error('offline'));
+      else save.next({ ...store.draft()!, revision: 2 });
+      await advancing;
+      expect(store.step()).toBe(outcome === 'fails' ? 'pages' : 'details');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(run.mock.calls.map(([request]) => request)).toEqual([
+        expect.objectContaining({ kind: 'preview', edit: expect.objectContaining({ angle: 3 }) }),
+      ]);
+    },
+  );
 
   it('keeps a prepared photo through reorder', async () => {
     showPages([edited, { id: 'other', sourceId: photo.id, page: 0 }]);

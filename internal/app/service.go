@@ -3,10 +3,12 @@ package app
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 
 	"github.com/bitofbytes-io/noted/internal/assets"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/sync/singleflight"
 )
 
 var ErrNotFound = errors.New("not found")
@@ -14,6 +16,8 @@ var ErrNotFound = errors.New("not found")
 type Service struct {
 	pool           *pgxpool.Pool
 	store          assets.Store
+	markerWrites   sync.WaitGroup
+	recoveryScan   singleflight.Group
 	maxUploadBytes int64
 	imslp          *imslpSearcher
 	shortcuts      *userLimiter

@@ -77,7 +77,6 @@ export class PrepareTransfer {
           next.manifest.pages[target] = { id: this.replaceID, sourceId: incoming.id, page: 0 };
           store.mark();
           await store.persist();
-          store.preview.renderer.dropThumbnail(this.replaceID);
           store.preview.renderer.releaseDisplayRaster();
           store.preview.reconcileKeys();
           this.replaceID = undefined;

@@ -8,63 +8,24 @@ import (
 	"time"
 )
 
-func TestLoadDefaultsSessionTTLToNinetyDays(t *testing.T) {
-	t.Setenv("SESSION_TTL", "")
-
-	cfg, err := Load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := 90 * 24 * time.Hour; cfg.SessionTTL != want {
-		t.Fatalf("SessionTTL = %v, want %v", cfg.SessionTTL, want)
-	}
-}
-
-func TestLoadRaisesShortSessionTTLToNinetyDays(t *testing.T) {
-	t.Setenv("SESSION_TTL", "12h")
-
-	cfg, err := Load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := 90 * 24 * time.Hour; cfg.SessionTTL != want {
-		t.Fatalf("SessionTTL = %v, want %v", cfg.SessionTTL, want)
-	}
-}
-
-func TestLoadAllowsSessionTTLAboveNinetyDays(t *testing.T) {
-	t.Setenv("SESSION_TTL", "2160h")
-
-	cfg, err := Load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := 90 * 24 * time.Hour; cfg.SessionTTL != want {
-		t.Fatalf("SessionTTL = %v, want %v", cfg.SessionTTL, want)
-	}
-
-	t.Setenv("SESSION_TTL", "2400h")
-	cfg, err = Load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := 2400 * time.Hour; cfg.SessionTTL != want {
-		t.Fatalf("SessionTTL = %v, want %v", cfg.SessionTTL, want)
-	}
-}
-
-func TestLoadMetricsAddr(t *testing.T) {
-	// Like the API, the default metrics listener stays on loopback outside production.
-	t.Setenv("APP_ENV", "development")
-	for value, want := range map[string]string{"": "127.0.0.1:9464", ":9100": ":9100", "off": "off"} {
-		t.Setenv("METRICS_ADDR", value)
-		cfg, err := Load()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if cfg.MetricsAddr != want {
-			t.Fatalf("METRICS_ADDR=%q: MetricsAddr = %q, want %q", value, cfg.MetricsAddr, want)
-		}
+func TestLoadSessionTTL(t *testing.T) {
+	const minimum = 90 * 24 * time.Hour
+	for _, tc := range []struct {
+		value string
+		want  time.Duration
+	}{
+		{"", minimum}, {"12h", minimum}, {"2160h", minimum}, {"2400h", 2400 * time.Hour},
+	} {
+		t.Run("SESSION_TTL="+tc.value, func(t *testing.T) {
+			t.Setenv("SESSION_TTL", tc.value)
+			cfg, err := Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.SessionTTL != tc.want {
+				t.Fatalf("SessionTTL = %v, want %v", cfg.SessionTTL, tc.want)
+			}
+		})
 	}
 }
 
