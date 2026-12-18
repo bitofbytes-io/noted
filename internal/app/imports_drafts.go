@@ -12,41 +12,26 @@ import (
 
 const draftColumns = `id,piece_id,base_revision,revision,metadata,manifest,initial_manifest,finalized,updated_at`
 
+type draftMetadata struct {
+	PieceInput
+	IMSLPAutoFill IMSLPAutoFill `json:"imslpAutoFill"`
+	BaseMetadata  *PieceInput   `json:"baseMetadata,omitempty"`
+}
+
+func (d ImportDraft) storedMetadata() draftMetadata {
+	return draftMetadata{d.Metadata, d.IMSLPAutoFill, d.BaseMetadata}
+}
+
 func scanDraft(row pgx.Row) (ImportDraft, error) {
 	var d ImportDraft
-	var metadata, manifest, initial []byte
-	err := row.Scan(&d.ID, &d.PieceID, &d.BaseRevision, &d.Revision, &metadata, &manifest, &initial, &d.Finalized, &d.UpdatedAt)
+	var meta draftMetadata
+	err := row.Scan(&d.ID, &d.PieceID, &d.BaseRevision, &d.Revision, &meta,
+		&d.Manifest, &d.InitialManifest, &d.Finalized, &d.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return d, ErrNotFound
 	}
-	if err != nil {
-		return d, err
-	}
-	if err = json.Unmarshal(metadata, &d.Metadata); err != nil {
-		return d, err
-	}
-	var draftOnly struct {
-		IMSLPAutoFill IMSLPAutoFill `json:"imslpAutoFill"`
-		BaseMetadata  *PieceInput   `json:"baseMetadata"`
-	}
-	if err = json.Unmarshal(metadata, &draftOnly); err != nil {
-		return d, err
-	}
-	d.IMSLPAutoFill = draftOnly.IMSLPAutoFill
-	d.BaseMetadata = draftOnly.BaseMetadata
-	if err = json.Unmarshal(manifest, &d.Manifest); err != nil {
-		return d, err
-	}
-	err = json.Unmarshal(initial, &d.InitialManifest)
+	d.Metadata, d.IMSLPAutoFill, d.BaseMetadata = meta.PieceInput, meta.IMSLPAutoFill, meta.BaseMetadata
 	return d, err
-}
-
-func marshalDraftMetadata(metadata PieceInput, provenance IMSLPAutoFill, base *PieceInput) ([]byte, error) {
-	return json.Marshal(struct {
-		PieceInput
-		IMSLPAutoFill IMSLPAutoFill `json:"imslpAutoFill"`
-		BaseMetadata  *PieceInput   `json:"baseMetadata,omitempty"`
-	}{metadata, provenance, base})
 }
 
 func validateIMSLPAutoFill(metadata PieceInput, provenance IMSLPAutoFill) error {
@@ -58,71 +43,76 @@ func validateIMSLPAutoFill(metadata PieceInput, provenance IMSLPAutoFill) error 
 	}
 	return nil
 }
+
 func (s *Service) draftTx(ctx context.Context, tx pgx.Tx, owner, id string) (ImportDraft, error) {
-	d, err := scanDraft(tx.QueryRow(ctx, `SELECT `+draftColumns+` FROM import_drafts WHERE id=$1 AND user_id=$2 AND updated_at>now()-interval '7 days' FOR UPDATE`, id, owner))
+	d, err := scanDraft(tx.QueryRow(ctx, `
+		SELECT `+draftColumns+` FROM import_drafts
+		WHERE id=$1 AND user_id=$2 AND updated_at>now()-interval '7 days'
+		FOR UPDATE`, id, owner))
 	if err != nil {
 		return d, err
 	}
-	rows, err := tx.Query(ctx, `SELECT a.id,a.original_filename,a.mime_type,a.size_bytes,a.checksum_sha256,a.page_count,a.width,a.height,a.created_at,a.storage_key FROM import_assets a JOIN draft_sources ds ON ds.asset_id=a.id WHERE ds.draft_id=$1 AND a.user_id=$2 ORDER BY a.created_at,a.id`, id, owner)
+	rows, err := tx.Query(ctx, `
+		SELECT a.id,a.original_filename,a.mime_type,a.size_bytes,a.checksum_sha256,
+			a.page_count,a.width,a.height,a.created_at,a.storage_key
+		FROM import_assets a JOIN draft_sources ds ON ds.asset_id=a.id
+		WHERE ds.draft_id=$1 AND a.user_id=$2 ORDER BY a.created_at,a.id`, id, owner)
 	if err != nil {
 		return d, err
 	}
-	defer rows.Close()
-	d.Sources = []ImportAsset{}
-	for rows.Next() {
+	d.Sources, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (ImportAsset, error) {
 		var a ImportAsset
-		if err = rows.Scan(&a.ID, &a.Filename, &a.MIME, &a.Size, &a.Checksum, &a.PageCount, &a.Width, &a.Height, &a.CreatedAt, &a.StorageKey); err != nil {
-			return d, err
-		}
-		d.Sources = append(d.Sources, a)
-	}
+		err := row.Scan(&a.ID, &a.Filename, &a.MIME, &a.Size, &a.Checksum,
+			&a.PageCount, &a.Width, &a.Height, &a.CreatedAt, &a.StorageKey)
+		return a, err
+	})
 	d.MaxFileBytes = s.importLimit()
-	return d, rows.Err()
+	return d, err
 }
+
 func (s *Service) GetImport(ctx context.Context, owner, id string) (ImportDraft, error) {
-	tx, err := s.importTx(ctx, owner)
+	tx, err := s.ownerTx(ctx, owner)
 	if err != nil {
 		return ImportDraft{}, err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // Best-effort transaction cleanup; keep the operation error and allow already-committed transactions.
 	return s.draftTx(ctx, tx, owner, id)
 }
+
 func (s *Service) ListImports(ctx context.Context, owner string) ([]ImportDraft, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+draftColumns+` FROM import_drafts WHERE user_id=$1 AND NOT finalized AND updated_at>now()-interval '7 days' ORDER BY updated_at DESC`, owner)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	drafts := []ImportDraft{}
-	for rows.Next() {
-		d, err := scanDraft(rows)
-		if err != nil {
-			return nil, err
-		}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (ImportDraft, error) {
+		d, err := scanDraft(row)
 		d.MaxFileBytes = s.importLimit()
-		drafts = append(drafts, d)
-	}
-	return drafts, rows.Err()
-}
-func (s *Service) CreateImport(ctx context.Context, owner string, input CreateImport) (ImportDraft, error) {
-	return s.createImport(ctx, owner, input, nil)
+		return d, err
+	})
 }
 
-// createImport starts a draft. A work prefills the title and composer and owns
-// them as IMSLP values, as choosing that work on the Prepare screen does.
-func (s *Service) createImport(ctx context.Context, owner string, input CreateImport, work *IMSLPWork) (ImportDraft, error) {
+func (s *Service) CreateImport(ctx context.Context, owner string, input CreateImport) (ImportDraft, error) {
+	tx, err := s.ownerTx(ctx, owner)
+	if err != nil {
+		return ImportDraft{}, err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // Best-effort cleanup after commit or failure.
+	d, err := s.createImportTx(ctx, tx, owner, input, nil)
+	if err != nil {
+		return ImportDraft{}, err
+	}
+	return d, tx.Commit(ctx)
+}
+
+// A shortcut attaches its PDF in the same transaction that creates the draft.
+func (s *Service) createImportTx(ctx context.Context, tx pgx.Tx, owner string, input CreateImport, work *IMSLPWork) (ImportDraft, error) {
 	if input.SourceURL != "" {
 		if err := ValidateIMSLP(input.SourceURL); err != nil {
 			return ImportDraft{}, err
 		}
 	}
-	tx, err := s.importTx(ctx, owner)
-	if err != nil {
-		return ImportDraft{}, err
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck // Best-effort transaction cleanup; keep the operation error and allow already-committed transactions.
 	var count int
-	if err = tx.QueryRow(ctx, `SELECT count(*) FROM import_drafts WHERE user_id=$1 AND NOT finalized AND updated_at>now()-interval '7 days'`, owner).Scan(&count); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM import_drafts WHERE user_id=$1 AND NOT finalized AND updated_at>now()-interval '7 days'`, owner).Scan(&count); err != nil {
 		return ImportDraft{}, err
 	}
 	if count >= maxOpenDrafts {
@@ -140,12 +130,16 @@ func (s *Service) createImport(ctx context.Context, owner string, input CreateIm
 	}
 	var sources []string
 	if input.PieceID != "" {
-		if _, err = uuid.Parse(input.PieceID); err != nil {
+		if _, err := uuid.Parse(input.PieceID); err != nil {
 			return d, invalid("piece id must be a UUID")
 		}
 		d.PieceID = &input.PieceID
 		var saved []byte
-		err = tx.QueryRow(ctx, `SELECT title,composer,favorite,source_url,listening_url,notes,content_revision,preparation_manifest FROM pieces WHERE id=$1 AND user_id=$2 FOR UPDATE`, input.PieceID, owner).Scan(&d.Metadata.Title, &d.Metadata.Composer, &d.Metadata.Favorite, &d.Metadata.SourceURL, &d.Metadata.ListeningURL, &d.Metadata.Notes, &d.BaseRevision, &saved)
+		err := tx.QueryRow(ctx, `
+			SELECT title,composer,favorite,source_url,listening_url,notes,content_revision,preparation_manifest
+			FROM pieces WHERE id=$1 AND user_id=$2 FOR UPDATE`, input.PieceID, owner).Scan(
+			&d.Metadata.Title, &d.Metadata.Composer, &d.Metadata.Favorite, &d.Metadata.SourceURL,
+			&d.Metadata.ListeningURL, &d.Metadata.Notes, &d.BaseRevision, &saved)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return d, ErrNotFound
 		}
@@ -188,16 +182,9 @@ func (s *Service) createImport(ctx context.Context, owner string, input CreateIm
 			}
 		}
 	}
-	d.InitialManifest = d.Manifest
-	meta, err := marshalDraftMetadata(d.Metadata, d.IMSLPAutoFill, d.BaseMetadata)
-	if err != nil {
-		return d, err
-	}
-	manifest, err := json.Marshal(d.Manifest)
-	if err != nil {
-		return d, err
-	}
-	_, err = tx.Exec(ctx, `INSERT INTO import_drafts(id,user_id,piece_id,base_revision,metadata,manifest,initial_manifest) VALUES($1,$2,$3,$4,$5,$6,$6)`, d.ID, owner, d.PieceID, d.BaseRevision, meta, manifest)
+	_, err := tx.Exec(ctx, `
+		INSERT INTO import_drafts(id,user_id,piece_id,base_revision,metadata,manifest,initial_manifest)
+		VALUES($1,$2,$3,$4,$5,$6,$6)`, d.ID, owner, d.PieceID, d.BaseRevision, d.storedMetadata(), d.Manifest)
 	if err != nil {
 		return d, err
 	}
@@ -206,13 +193,11 @@ func (s *Service) createImport(ctx context.Context, owner string, input CreateIm
 			return d, err
 		}
 	}
-	if err = tx.Commit(ctx); err != nil {
-		return d, err
-	}
-	return s.GetImport(ctx, owner, d.ID)
+	return s.draftTx(ctx, tx, owner, d.ID)
 }
+
 func (s *Service) UpdateImport(ctx context.Context, owner, id string, input UpdateImport) (ImportDraft, error) {
-	tx, err := s.importTx(ctx, owner)
+	tx, err := s.ownerTx(ctx, owner)
 	if err != nil {
 		return ImportDraft{}, err
 	}
@@ -248,25 +233,25 @@ func (s *Service) UpdateImport(ctx context.Context, owner, id string, input Upda
 	if err = validateIMSLPAutoFill(input.Metadata, input.IMSLPAutoFill); err != nil {
 		return d, err
 	}
-	meta, err := marshalDraftMetadata(input.Metadata, input.IMSLPAutoFill, d.BaseMetadata)
-	if err != nil {
-		return d, err
-	}
-	manifest, err := json.Marshal(input.Manifest)
-	if err != nil {
-		return d, err
-	}
-	_, err = tx.Exec(ctx, `UPDATE import_drafts SET metadata=$2,manifest=$3,revision=revision+1,updated_at=now() WHERE id=$1`, id, meta, manifest)
-	if err != nil {
-		return d, err
-	}
-	if err = tx.Commit(ctx); err != nil {
-		return d, err
-	}
-	return s.GetImport(ctx, owner, id)
+	d.Metadata, d.Manifest, d.IMSLPAutoFill = input.Metadata, input.Manifest, input.IMSLPAutoFill
+	return commitDraft(ctx, tx, d)
 }
+
+// Return this write's revision. Reloading after commit could silently adopt a
+// concurrent editor's revision and let the next stale PATCH overwrite their work.
+func commitDraft(ctx context.Context, tx pgx.Tx, d ImportDraft) (ImportDraft, error) {
+	err := tx.QueryRow(ctx, `
+		UPDATE import_drafts SET metadata=$2, manifest=$3, revision=revision+1, updated_at=now()
+		WHERE id=$1 RETURNING revision, updated_at`,
+		d.ID, d.storedMetadata(), d.Manifest).Scan(&d.Revision, &d.UpdatedAt)
+	if err != nil {
+		return d, err
+	}
+	return d, tx.Commit(ctx)
+}
+
 func (s *Service) DeleteImport(ctx context.Context, owner, id string) error {
-	tx, err := s.importTx(ctx, owner)
+	tx, err := s.ownerTx(ctx, owner)
 	if err != nil {
 		return err
 	}

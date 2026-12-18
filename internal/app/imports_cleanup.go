@@ -9,14 +9,34 @@ import (
 )
 
 func queueKey(ctx context.Context, tx pgx.Tx, key string) error {
-	_, err := tx.Exec(ctx, `INSERT INTO asset_deletion_queue(storage_key) SELECT $1 WHERE NOT EXISTS(SELECT 1 FROM piece_pdfs WHERE storage_key=$1) AND NOT EXISTS(SELECT 1 FROM import_assets WHERE storage_key=$1) ON CONFLICT DO NOTHING`, key)
+	_, err := tx.Exec(ctx, `
+		INSERT INTO asset_deletion_queue(storage_key)
+		SELECT $1 WHERE NOT EXISTS(SELECT 1 FROM piece_pdfs WHERE storage_key=$1)
+			AND NOT EXISTS(SELECT 1 FROM import_assets WHERE storage_key=$1)
+		ON CONFLICT DO NOTHING`, key)
 	return err
 }
+
 func collectOrphans(ctx context.Context, tx pgx.Tx) error {
-	_, err := tx.Exec(ctx, `WITH removed AS (DELETE FROM import_assets a WHERE NOT EXISTS(SELECT 1 FROM draft_sources WHERE asset_id=a.id) AND NOT EXISTS(SELECT 1 FROM piece_sources WHERE asset_id=a.id) RETURNING storage_key) INSERT INTO asset_deletion_queue(storage_key) SELECT storage_key FROM removed WHERE NOT EXISTS(SELECT 1 FROM piece_pdfs f WHERE f.storage_key=removed.storage_key) ON CONFLICT DO NOTHING`)
+	_, err := tx.Exec(ctx, `
+		WITH removed AS (
+			DELETE FROM import_assets a
+			WHERE NOT EXISTS(SELECT 1 FROM draft_sources WHERE asset_id=a.id)
+				AND NOT EXISTS(SELECT 1 FROM piece_sources WHERE asset_id=a.id)
+			RETURNING storage_key
+		)
+		INSERT INTO asset_deletion_queue(storage_key)
+		SELECT storage_key FROM removed
+		WHERE NOT EXISTS(SELECT 1 FROM piece_pdfs f WHERE f.storage_key=removed.storage_key)
+		ON CONFLICT DO NOTHING`)
 	return err
 }
-func (s *Service) queueObject(ctx context.Context, key string) {
+
+// Release the transaction's connection before queueing, even with a one-slot
+// pool. A commit with an uncertain outcome is safe because cleanup checks references.
+func (s *Service) rollbackObject(ctx context.Context, tx pgx.Tx, key string) {
+	ctx = context.WithoutCancel(ctx)
+	_ = tx.Rollback(ctx) //nolint:errcheck // Preserve the original write error.
 	if _, err := s.pool.Exec(ctx, `INSERT INTO asset_deletion_queue(storage_key) VALUES($1) ON CONFLICT DO NOTHING`, key); err != nil {
 		slog.Error("queueing unreferenced asset failed")
 	}
@@ -38,30 +58,23 @@ func (s *Service) CleanupImports(ctx context.Context) error {
 	if err = tx.Commit(ctx); err != nil {
 		return err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT storage_key FROM asset_deletion_queue ORDER BY queued_at LIMIT 100`)
+	// Unreferenced opaque keys are never reused. Exclude live references
+	// before limiting the batch so they cannot starve later entries.
+	rows, err := s.pool.Query(ctx, `
+		SELECT q.storage_key FROM asset_deletion_queue q
+		WHERE NOT EXISTS (SELECT 1 FROM import_assets WHERE storage_key=q.storage_key)
+			AND NOT EXISTS (SELECT 1 FROM piece_pdfs WHERE storage_key=q.storage_key)
+		ORDER BY q.queued_at, q.storage_key LIMIT 100`)
 	if err != nil {
 		return err
 	}
-	keys := []string{}
-	for rows.Next() {
-		var k string
-		if err = rows.Scan(&k); err != nil {
-			rows.Close()
-			return err
-		}
-		keys = append(keys, k)
+	keys, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
 	}
-	rows.Close()
 	for _, k := range keys {
-		var referenced bool
-		if err = s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM import_assets WHERE storage_key=$1) OR EXISTS(SELECT 1 FROM piece_pdfs WHERE storage_key=$1)`, k).Scan(&referenced); err != nil {
-			return err
-		}
-		if referenced {
-			continue
-		}
 		if err = s.store.Delete(ctx, k); err != nil {
-			if _, retryErr := s.pool.Exec(ctx, `UPDATE asset_deletion_queue SET attempts=attempts+1 WHERE storage_key=$1`, k); retryErr != nil {
+			if _, retryErr := s.pool.Exec(ctx, `UPDATE asset_deletion_queue SET attempts=attempts+1, queued_at=now() WHERE storage_key=$1`, k); retryErr != nil {
 				slog.Warn("recording asset deletion retry failed")
 			}
 			continue

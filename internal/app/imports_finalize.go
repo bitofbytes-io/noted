@@ -22,7 +22,7 @@ type finalizeTarget struct {
 }
 
 func (s *Service) FinalizeImport(ctx context.Context, owner, id string, revision int64, reader io.Reader) (FinalizeResult, error) {
-	tx, err := s.importTx(ctx, owner)
+	tx, err := s.ownerTx(ctx, owner)
 	if err != nil {
 		return FinalizeResult{}, err
 	}
@@ -55,9 +55,7 @@ func (s *Service) FinalizeImport(ctx context.Context, owner, id string, revision
 	committed := false
 	defer func() {
 		if !committed {
-			cleanupCtx := context.WithoutCancel(ctx)
-			_ = tx.Rollback(cleanupCtx) //nolint:errcheck // Best-effort transaction cleanup; keep the operation error and allow already-committed transactions.
-			s.queueObject(cleanupCtx, object.Key)
+			s.rollbackObject(ctx, tx, object.Key)
 		}
 	}()
 	if err = writePiece(ctx, tx, d, target, object, count); err != nil {
@@ -87,21 +85,14 @@ func (s *Service) validateFinalize(d ImportDraft, reader io.Reader) (PieceInput,
 	if err != nil {
 		return PieceInput{}, nil, 0, err
 	}
-	data, err := io.ReadAll(io.LimitReader(reader, s.importLimit()+1))
+	source, err := s.readSource(reader, false)
 	if err != nil {
 		return PieceInput{}, nil, 0, err
 	}
-	if int64(len(data)) > s.importLimit() {
-		return PieceInput{}, nil, 0, ErrImportLimit
-	}
-	mime, count, _, _, err := ValidateImportBytes(data)
-	if err != nil {
-		return PieceInput{}, nil, 0, err
-	}
-	if mime != "application/pdf" || count != len(d.Manifest.Pages) {
+	if source.mime != "application/pdf" || source.pages != len(d.Manifest.Pages) {
 		return PieceInput{}, nil, 0, invalid("output PDF must have exactly the prepared page count")
 	}
-	return metadata, data, count, nil
+	return metadata, source.data, source.pages, nil
 }
 
 // lockFinalizeTarget locks the piece being replaced and checks the draft is still
@@ -252,11 +243,7 @@ func mergeDraftMetadata(current, base, draft PieceInput) PieceInput {
 // inside the finalization transaction. Retries use current owned rows rather
 // than persisting a warning that could outlive its matching piece.
 func finalizedPiece(ctx context.Context, tx pgx.Tx, owner, id string) (FinalizeResult, error) {
-	piece, err := scanPiece(tx.QueryRow(ctx, `SELECT `+pieceColumns+` FROM `+pieceTables+`
-		WHERE p.id=$1 AND p.user_id=$2`, id, owner))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return FinalizeResult{}, ErrNotFound
-	}
+	piece, err := getPiece(ctx, tx, owner, id)
 	if err != nil {
 		return FinalizeResult{}, err
 	}

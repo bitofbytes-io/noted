@@ -43,7 +43,7 @@ func lockOwner(ctx context.Context, tx pgx.Tx, owner string) error {
 	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,1))`, owner)
 	return err
 }
-func (s *Service) importTx(ctx context.Context, owner string) (pgx.Tx, error) {
+func (s *Service) ownerTx(ctx context.Context, owner string) (pgx.Tx, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return nil, err

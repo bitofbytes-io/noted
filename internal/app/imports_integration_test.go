@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/bitofbytes-io/noted/internal/assets"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestIntegrationImports(t *testing.T) {
@@ -181,17 +183,7 @@ func TestIntegrationImports(t *testing.T) {
 	if err != nil || retry.ID != piece.ID {
 		t.Fatalf("finalize retry: %v %+v", err, retry)
 	}
-	_, reader, err := s.PDFSource(ctx, owner, piece.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	actual, err := io.ReadAll(reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := reader.Close(); err != nil {
-		t.Error(err)
-	}
+	actual := readPiecePDF(t, ctx, s, owner, piece.ID)
 	if !bytes.Equal(actual, pdf) {
 		t.Fatal("no-op changed PDF bytes")
 	}
@@ -313,12 +305,17 @@ func TestIntegrationImports(t *testing.T) {
 	if err = s.DeleteImport(ctx, owner, retryDraft.ID); err != nil {
 		t.Fatal(err)
 	}
+	var beforeRetry time.Time
+	if err := pool.QueryRow(ctx, "SELECT now()").Scan(&beforeRetry); err != nil {
+		t.Fatal(err)
+	}
 	unreliable := NewService(pool, &failingDeleteStore{Store: s.store, failures: 100})
 	if err = unreliable.CleanupImports(ctx); err != nil {
 		t.Fatal(err)
 	}
 	var attempts int
-	if err = pool.QueryRow(ctx, `SELECT attempts FROM asset_deletion_queue WHERE storage_key=$1`, retryKey).Scan(&attempts); err != nil || attempts < 1 {
+	var requeued time.Time
+	if err = pool.QueryRow(ctx, `SELECT attempts, queued_at FROM asset_deletion_queue WHERE storage_key=$1`, retryKey).Scan(&attempts, &requeued); err != nil || attempts < 1 || requeued.Before(beforeRetry) {
 		t.Fatalf("durable retry missing %d %v", attempts, err)
 	}
 	if err = s.CleanupImports(ctx); err != nil {
@@ -514,17 +511,7 @@ func TestIntegrationPreparationPageLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, reader, err := s.PDFSource(ctx, owner, piece.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	actual, err := io.ReadAll(reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := reader.Close(); err != nil {
-		t.Error(err)
-	}
+	actual := readPiecePDF(t, ctx, s, owner, piece.ID)
 	if piece.PDF.PageCount != MaxPreparedPages || !bytes.Equal(actual, data) {
 		t.Fatalf("unchanged preparation replaced the PDF: %d pages", piece.PDF.PageCount)
 	}
@@ -600,5 +587,55 @@ func TestIntegrationLegacyDraftKeepsNewerMetadata(t *testing.T) {
 	unchanged := legacyDraft()
 	if _, err = s.FinalizeImport(ctx, owner, unchanged.ID, unchanged.Revision, bytes.NewReader(data)); err != nil {
 		t.Fatalf("legacy draft with current metadata: %v", err)
+	}
+}
+
+// Run a second editor exactly after the writer releases its lock, before any
+// post-commit query. Only the first writer's connection has this tracer.
+type afterCommit func()
+
+func (f afterCommit) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
+	return ctx
+}
+
+func (f afterCommit) TraceQueryEnd(_ context.Context, _ *pgx.Conn, q pgx.TraceQueryEndData) {
+	if q.CommandTag.String() == "COMMIT" {
+		f()
+	}
+}
+
+func TestIntegrationDraftReplyKeepsOwnRevision(t *testing.T) {
+	ctx, pool := IntegrationPool(t, 10*time.Second, 0)
+	owner := integrationOwner(t, ctx, pool)
+	other := IntegrationService(t, pool)
+	d, err := other.CreateImport(ctx, owner, CreateImport{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := UpdateImport{Revision: d.Revision, Metadata: PieceInput{Title: "First"}, Manifest: d.Manifest}
+	cfg := pool.Config()
+	var second ImportDraft
+	var secondErr error
+	cfg.ConnConfig.Tracer = afterCommit(func() {
+		next := input
+		next.Revision++
+		next.Metadata.Notes = "second editor"
+		second, secondErr = other.UpdateImport(ctx, owner, d.ID, next)
+	})
+	writer, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	first, err := IntegrationService(t, writer).UpdateImport(ctx, owner, d.ID, input)
+	if err != nil || secondErr != nil || second.Revision != d.Revision+2 {
+		t.Fatalf("concurrent writes: %v, %v, final revision %d", err, secondErr, second.Revision)
+	}
+	if first.Revision != d.Revision+1 || first.Metadata.Notes != "" {
+		t.Fatalf("first reply adopted another edit: revision %d, notes %q", first.Revision, first.Metadata.Notes)
+	}
+	input.Revision = first.Revision
+	if _, err := other.UpdateImport(ctx, owner, d.ID, input); !errors.Is(err, ErrConflict) {
+		t.Fatalf("stale write should conflict, got %v", err)
 	}
 }
