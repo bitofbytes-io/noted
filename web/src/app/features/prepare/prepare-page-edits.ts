@@ -1,3 +1,4 @@
+import { cleanupStrength } from './processing-algorithms';
 import { errorMessage } from '../../core/api.service';
 import { EditManifest, MAX_PREPARED_PAGES } from '../../core/models';
 import type { PrepareStore } from './prepare.store';
@@ -18,18 +19,13 @@ export class PageEdits {
     this.store.selectedIDs.set(new Set());
   }
 
-  /** Page edits are locked while another operation runs or the edge editor is open. */
-  private get locked(): boolean {
-    return this.store.busy() || this.store.editingEdges;
-  }
-
   marginMM(index: number) {
     return Math.round((((this.store.page?.margins?.[index] || 0) * 25.4) / 72) * 10) / 10;
   }
 
   get paperStrength() {
     const page = this.store.page;
-    return Math.round((page?.paperCleanupStrength ?? (page?.paperCleanup ? 1 : 0)) * 100);
+    return Math.round((page ? cleanupStrength(page) : 0) * 100);
   }
 
   remember() {
@@ -61,16 +57,16 @@ export class PageEdits {
     store.preview.schedule();
   }
 
-  change(key: 'angle' | 'rotation', value: number, input?: HTMLInputElement) {
+  changeAngle(value: number, input?: HTMLInputElement) {
     const page = this.store.page;
-    if (!page || !Number.isFinite(value) || this.locked) return;
+    if (!page || !Number.isFinite(value) || this.store.locked) return;
     const requested = value;
-    if (key === 'angle') value = Math.max(-10, Math.min(10, value));
+    value = Math.max(-10, Math.min(10, value));
     // ngModel may already hold the same clamped model value after another
     // out-of-range entry, so synchronize the native number field as well.
     if (input && value !== requested) input.value = String(value);
     this.startGesture();
-    page[key] = value;
+    page.angle = value;
     if (!page.outputWidth && !page.x && !page.y && (!page.scale || page.scale === 1))
       page.fitEdges = true;
     this.changed();
@@ -78,7 +74,7 @@ export class PageEdits {
 
   changeMargin(index: number, mm: number) {
     const page = this.store.page;
-    if (!page || !Number.isFinite(mm) || this.locked) return;
+    if (!page || !Number.isFinite(mm) || this.store.locked) return;
     this.startGesture();
     const margins = [...(page.margins || [0, 0, 0, 0])];
     margins[index] = (Math.max(0, Math.min(50, mm)) * 72) / 25.4;
@@ -88,7 +84,7 @@ export class PageEdits {
 
   changePaperStrength(value: number) {
     const page = this.store.page;
-    if (!page || !this.store.isPhoto || this.locked) return;
+    if (!page || !this.store.isPhoto || this.store.locked) return;
     this.startGesture();
     page.paperCleanupStrength = Math.max(0, Math.min(100, value)) / 100;
     this.changed();
@@ -96,7 +92,7 @@ export class PageEdits {
 
   rotate() {
     const page = this.store.page;
-    if (!page || this.locked) return;
+    if (!page || this.store.locked) return;
     this.remember();
     page.rotation = ((page.rotation || 0) + 90) % 360;
     this.changed();
@@ -109,7 +105,7 @@ export class PageEdits {
 
   undo() {
     const store = this.store;
-    if (this.locked) return;
+    if (this.store.locked) return;
     this.endGesture();
     const m = this.history.pop();
     if (m) {
@@ -138,7 +134,7 @@ export class PageEdits {
 
   choose(index: number) {
     const store = this.store;
-    if (this.locked) return;
+    if (this.store.locked) return;
     this.endGesture();
     const nextPage = store.draft()?.manifest.pages[index];
     const nextSource = store.draft()?.sources.find((source) => source.id === nextPage?.sourceId);
@@ -199,7 +195,7 @@ export class PageEdits {
   useRange() {
     const store = this.store,
       d = store.draft();
-    if (!d || this.locked) return;
+    if (!d || this.store.locked) return;
     const source = d.sources.find((a) => a.id === store.rangeSourceId);
     if (!source) return;
     try {

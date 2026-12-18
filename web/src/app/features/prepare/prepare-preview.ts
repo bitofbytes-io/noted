@@ -1,3 +1,4 @@
+import { isPlain } from './processing-algorithms';
 import { signal } from '@angular/core';
 import { errorMessage } from '../../core/api.service';
 import { ImportAsset, PageEdit } from '../../core/models';
@@ -133,21 +134,7 @@ export class PreparePreview {
       return;
     }
     try {
-      const plain =
-        this.compare() ||
-        store.edges.handles() ||
-        (!page.angle &&
-          !page.rotation &&
-          !page.scale &&
-          !page.x &&
-          !page.y &&
-          !page.crop &&
-          !page.corners &&
-          !page.outputWidth &&
-          !page.paperCleanup &&
-          !page.paperCleanupStrength &&
-          !page.fitEdges &&
-          !page.margins?.some(Boolean));
+      const plain = this.compare() || store.editingEdges || isPlain(page);
       const source = store.source;
       if (source?.mime.startsWith('image/')) {
         const raster = await this.renderer.selectedDisplayRaster(page, source);

@@ -25,9 +25,7 @@ interface DisplayRaster {
 }
 
 interface ThumbnailRequest {
-  revision: number;
-  key: string;
-  ids: Set<string>;
+  keys: Map<string, string>;
   pages: PageEdit[];
 }
 
@@ -41,7 +39,6 @@ export class PageRenderer {
   readonly thumbs = signal<Record<string, string>>({});
   private destroyed = false;
   private previewTask?: ReturnType<typeof getDocument>;
-  private thumbnailRevision = 0;
   private thumbnailRequest?: ThumbnailRequest;
   private thumbnailPump?: Promise<void>;
   private pdfTasks = new Map<string, { task: ReturnType<typeof getDocument>; users: number }>();
@@ -65,7 +62,6 @@ export class PageRenderer {
   destroy() {
     this.destroyed = true;
     this.cancelPdfPreview();
-    this.thumbnailRevision++;
     this.thumbnailRequest = undefined;
     for (const entry of this.pdfTasks.values()) void entry.task.destroy();
     this.pdfTasks.clear();
@@ -221,100 +217,72 @@ export class PageRenderer {
     this.displayRaster = undefined;
   }
 
-  /** Forgets one page's thumbnail so the rail draws it again. */
-  dropThumbnail(id: string): void {
-    this.thumbs.update((t) => {
-      const next = { ...t };
-      if (next[id]) URL.revokeObjectURL(next[id]);
-      delete next[id];
-      return next;
-    });
-  }
-
   async renderThumbnails(container?: HTMLElement) {
     if (this.destroyed) return;
     const d = this.view.draft();
     if (!d) return;
     const visibleIDs = this.thumbnailIDs(d, container);
-    const selectedPage = d.manifest.pages[this.view.selected()];
-    const visiblePages = d.manifest.pages.filter((page) => visibleIDs.has(page.id));
-    const visible = selectedPage
-      ? [selectedPage, ...visiblePages.filter((page) => page.id !== selectedPage.id)]
-      : visiblePages;
-    this.thumbs.update((current) => {
-      const next = { ...current };
+    const selected = d.manifest.pages[this.view.selected()];
+    const pages = d.manifest.pages.filter((page) => visibleIDs.has(page.id) && page !== selected);
+    if (selected && visibleIDs.has(selected.id)) pages.unshift(selected);
+    // Replacement and Undo preserve the page ID. Only reuse an image of the
+    // same immutable source page, even when the rail position hasn't changed.
+    const keys = new Map(pages.map((p) => [p.id, `${p.sourceId}:${p.page}`]));
+    const prior = this.thumbnailRequest;
+    if (
+      !prior ||
+      prior.pages.length !== pages.length ||
+      pages.some((p, i) => prior.pages[i].id !== p.id || prior.keys.get(p.id) !== keys.get(p.id))
+    ) {
+      const next = { ...this.thumbs() };
       for (const [id, url] of Object.entries(next)) {
-        if (visibleIDs.has(id)) continue;
+        if (keys.has(id) && keys.get(id) === prior?.keys.get(id)) continue;
         URL.revokeObjectURL(url);
         delete next[id];
       }
-      return next;
-    });
-    const key = visible
-      .map((page) => {
-        const source = d.sources.find((item) => item.id === page.sourceId);
-        return `${page.id}:${source?.checksum ?? page.sourceId}:${page.page}`;
-      })
-      .join('|');
-    if (this.thumbnailRequest?.key !== key) {
-      this.thumbnailRequest = {
-        revision: ++this.thumbnailRevision,
-        key,
-        ids: visibleIDs,
-        pages: visible.map((page) => structuredClone(page)),
-      };
+      this.thumbs.set(next);
+      this.thumbnailRequest = { keys, pages: structuredClone(pages) };
     }
-    if (!this.thumbnailPump) {
-      const pump = this.pumpThumbnails();
-      this.thumbnailPump = pump;
-      void pump.finally(() => {
-        if (this.thumbnailPump === pump) this.thumbnailPump = undefined;
-      });
+    if (!this.thumbnailPump && pages.some((page) => !this.thumbs()[page.id])) {
+      this.thumbnailPump = this.pumpThumbnails();
     }
     await this.thumbnailPump;
   }
 
   private async pumpThumbnails(): Promise<void> {
-    let attemptedRevision = -1;
-    let attempted = new Set<string>();
-    while (!this.destroyed) {
-      const request = this.thumbnailRequest;
-      if (!request) return;
-      if (request.revision !== attemptedRevision) {
-        attemptedRevision = request.revision;
-        attempted = new Set<string>();
+    try {
+      let request: ThumbnailRequest | undefined;
+      while (this.thumbnailRequest && request !== this.thumbnailRequest) {
+        request = this.thumbnailRequest;
+        for (const page of request.pages) {
+          if (request !== this.thumbnailRequest) break;
+          if (!this.thumbs()[page.id]) await this.drawThumbnail(request, page);
+        }
       }
-      const page = request.pages.find(
-        (candidate) => !this.thumbs()[candidate.id] && !attempted.has(candidate.id),
-      );
-      if (!page) {
-        if (this.thumbnailRequest === request) return;
-        continue;
-      }
-      attempted.add(page.id);
-      let canvas: HTMLCanvasElement | undefined;
-      try {
-        canvas = await this.thumbnailCanvas(page);
-        const latest = this.thumbnailRequest;
-        if (this.destroyed || latest?.revision !== request.revision || !latest.ids.has(page.id))
-          continue;
-        const blob = await this.canvasBlob(canvas, 'image/jpeg', 0.8);
-        const current = this.thumbnailRequest;
-        if (this.destroyed || current?.revision !== request.revision || !current.ids.has(page.id))
-          continue;
-        const url = URL.createObjectURL(blob);
-        this.thumbs.update((thumbs) => ({ ...thumbs, [page.id]: url }));
-      } catch (e) {
-        if (
-          !this.destroyed &&
-          !isProcessingStopped(e) &&
-          !(e instanceof DOMException && e.name === 'AbortError') &&
-          this.thumbnailRequest?.revision === request.revision
-        )
-          this.view.error.set(errorMessage(e));
-      } finally {
-        if (canvas) canvas.width = canvas.height = 1;
-      }
+    } finally {
+      this.thumbnailPump = undefined;
+    }
+  }
+
+  private async drawThumbnail(request: ThumbnailRequest, page: PageEdit): Promise<void> {
+    let canvas: HTMLCanvasElement | undefined;
+    try {
+      canvas = await this.thumbnailCanvas(page);
+      if (this.thumbnailRequest !== request) return;
+      const blob = await this.canvasBlob(canvas, 'image/jpeg', 0.8);
+      if (this.thumbnailRequest !== request) return;
+      const url = URL.createObjectURL(blob);
+      this.thumbs.update((thumbs) => ({ ...thumbs, [page.id]: url }));
+    } catch (e) {
+      if (
+        !this.destroyed &&
+        !isProcessingStopped(e) &&
+        !(e instanceof DOMException && e.name === 'AbortError') &&
+        this.thumbnailRequest === request
+      )
+        this.view.error.set(errorMessage(e));
+    } finally {
+      if (canvas) canvas.width = canvas.height = 1;
     }
   }
 

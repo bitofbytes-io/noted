@@ -1,9 +1,8 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { MockInstance, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ImportAsset, PageEdit } from '../../core/models';
 import { preparedPhotoKey } from './prepare-processing';
-import { PrepareComponent } from './prepare.component';
 import { PrepareStore } from './prepare.store';
 import { createPrepareFixture, draft, photo } from './prepare-testing';
 
@@ -15,7 +14,6 @@ interface FinalAssemblyPayload {
 }
 
 describe('PreparePreview prepared pages', () => {
-  let fixture: ComponentFixture<PrepareComponent>;
   let store: PrepareStore;
   let openWindow: ReturnType<typeof vi.spyOn>;
   let run: MockInstance<PrepareStore['preview']['runWorker']>;
@@ -26,7 +24,7 @@ describe('PreparePreview prepared pages', () => {
   const edited: PageEdit = { id: 'edited', sourceId: photo.id, page: 0, paperCleanupStrength: 0.5 };
 
   beforeEach(async () => {
-    ({ fixture, store, openWindow } = await createPrepareFixture());
+    ({ store, openWindow } = await createPrepareFixture());
     vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     vi.useFakeTimers();
     background = [];

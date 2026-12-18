@@ -66,7 +66,7 @@ describe('PrepareEdgesComponent', () => {
     expect(event.defaultPrevented).toBe(false);
   });
 
-  it('ignores a preview render that finishes after its edit session was closed', async () => {
+  function deferEdgeRenders() {
     store.draft.set({
       ...structuredClone(draft),
       manifest: { version: 1, pages: [{ id: 'page', sourceId: 'pdf', page: 0 }] },
@@ -80,6 +80,11 @@ describe('PrepareEdgesComponent', () => {
     fixture.detectChanges();
     store.views.surface!.nativeElement.scrollIntoView = vi.fn();
 
+    return renders;
+  }
+
+  it('ignores a preview render that finishes after its edit session was closed', async () => {
+    const renders = deferEdgeRenders();
     const first = store.edges.begin();
     store.edges.cancel();
     const second = store.edges.begin();
@@ -97,19 +102,7 @@ describe('PrepareEdgesComponent', () => {
   });
 
   it('does not ready a session that was closed before its render finished', async () => {
-    store.draft.set({
-      ...structuredClone(draft),
-      manifest: { version: 1, pages: [{ id: 'page', sourceId: 'pdf', page: 0 }] },
-    });
-    store.step.set('pages');
-    store.preview.url.set('data:image/png;base64,');
-    const renders: (() => void)[] = [];
-    vi.spyOn(store.preview, 'render').mockImplementation(
-      () => new Promise<void>((resolve) => renders.push(resolve)),
-    );
-    fixture.detectChanges();
-    store.views.surface!.nativeElement.scrollIntoView = vi.fn();
-
+    const renders = deferEdgeRenders();
     const opening = store.edges.begin();
     store.edges.cancel();
     renders[0]();
