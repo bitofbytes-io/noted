@@ -228,43 +228,51 @@ func TestIMSLPSearchUpstreamFailuresAreUnavailable(t *testing.T) {
 	}
 }
 
+// search checks Done after joining the shared lookup.
+type waitingSearch struct {
+	context.Context
+	joined func()
+}
+
+func (c waitingSearch) Done() <-chan struct{} {
+	c.joined()
+	return c.Context.Done()
+}
+
 func TestIMSLPSearchSharesConcurrentIdenticalQueries(t *testing.T) {
 	s, upstream := testIMSLPSearcher(t, newFakeClock(), nil)
-	started, release := make(chan struct{}), make(chan struct{})
-	var once sync.Once
+	release := make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer unblock()
 	upstream.set(func(w http.ResponseWriter, r *http.Request) {
-		once.Do(func() { close(started) })
 		<-release
 		replyJSON(clairDeLunePage)(w, r)
 	})
-	cancelled, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
 	results := make(chan IMSLPSearch, 2)
-	errs := make(chan error, 1)
-	go func() {
-		result, err := s.search(context.Background(), "user-a", "Clair de lune")
-		if err != nil {
-			t.Error(err)
+	for user, query := range map[string]string{"user-a": "Clair de lune", "user-b": "clair de lune"} {
+		joined := make(chan struct{})
+		go func() {
+			caller := waitingSearch{ctx, sync.OnceFunc(func() { close(joined) })}
+			result, err := s.search(caller, user, query)
+			if err != nil {
+				t.Error(err)
+			}
+			results <- result
+		}()
+		select {
+		case <-joined:
+		case <-ctx.Done():
+			t.Fatal("caller never joined lookup")
 		}
-		results <- result
-	}()
-	<-started
-	go func() {
-		result, err := s.search(context.Background(), "user-b", "clair de lune")
-		if err != nil {
-			t.Error(err)
-		}
-		results <- result
-	}()
-	go func() {
-		_, err := s.search(cancelled, "user-c", "Clair de lune")
-		errs <- err
-	}()
-	time.Sleep(50 * time.Millisecond)
-	cancel()
-	if err := <-errs; !errors.Is(err, context.Canceled) {
+	}
+	cancelled, stop := context.WithCancel(ctx)
+	stop()
+	if _, err := s.search(cancelled, "user-c", "Clair de lune"); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled caller: %v", err)
 	}
-	close(release)
+	unblock()
 	for range 2 {
 		if result := <-results; result.Status != IMSLPStatusReady || len(result.Results) != 1 {
 			t.Fatalf("shared result: %+v", result)

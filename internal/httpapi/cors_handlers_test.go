@@ -10,29 +10,26 @@ import (
 )
 
 func TestCORSRejectsStateChangingRequestsFromMismatchedOriginBeforeAuthentication(t *testing.T) {
-	tests := []struct {
-		name   string
-		method string
-		path   string
-		body   string
-	}{
-		{name: "post", method: http.MethodPost, path: "/api/pieces/", body: `{"title":"Prelude"}`},
-		{name: "patch", method: http.MethodPatch, path: "/api/pieces/" + testPieceID + "/", body: `{"title":"Prelude"}`},
-		{name: "put", method: http.MethodPut, path: "/api/pieces/" + testPieceID + "/reader-state", body: `{}`},
-		{name: "delete", method: http.MethodDelete, path: "/api/pieces/" + testPieceID + "/"},
+	jsonRequest := func(method, path, body string) *http.Request {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		return req
 	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
+	for name, request := range map[string]*http.Request{
+		"post":      jsonRequest(http.MethodPost, "/api/pieces/", `{"title":"Prelude"}`),
+		"patch":     jsonRequest(http.MethodPatch, "/api/pieces/"+testPieceID+"/", `{"title":"Prelude"}`),
+		"put":       jsonRequest(http.MethodPut, "/api/pieces/"+testPieceID+"/reader-state", `{}`),
+		"delete":    jsonRequest(http.MethodDelete, "/api/pieces/"+testPieceID+"/", ""),
+		"multipart": draftRequest(t, testDraftPath+"/sources", 1, []byte("%PDF-safe")),
+	} {
+		t.Run(name, func(t *testing.T) {
 			fake := &fakeBackend{}
 			authenticator := &fakeAuthenticator{}
 			router := NewRouter(fake, authenticator, config.Config{
 				AppEnv: "test", AuthMode: "development", DevUserEmail: "learner@noted.local",
 				MaxUploadBytes: 1024, AllowedOrigin: testAllowedOrigin,
 			}, nil)
-			request := httptest.NewRequest(test.method, test.path, strings.NewReader(test.body))
 			request.Header.Set("Origin", "https://untrusted.example.test")
-			request.Header.Set("Content-Type", "application/json")
 			response := serve(router, request)
 
 			if response.Code != http.StatusForbidden ||
@@ -49,26 +46,6 @@ func TestCORSRejectsStateChangingRequestsFromMismatchedOriginBeforeAuthenticatio
 				t.Fatalf("untrusted origin was allowed: %q", response.Header().Get("Access-Control-Allow-Origin"))
 			}
 		})
-	}
-}
-
-func TestCORSRejectsMultipartMutationFromMismatchedOrigin(t *testing.T) {
-	fake := &fakeBackend{}
-	authenticator := &fakeAuthenticator{}
-	router := NewRouter(fake, authenticator, config.Config{
-		AppEnv: "test", AuthMode: "development", DevUserEmail: "learner@noted.local",
-		MaxUploadBytes: 1024, AllowedOrigin: testAllowedOrigin,
-	}, nil)
-	request := draftRequest(t, testDraftPath+"/sources", 1, []byte("%PDF-safe"))
-	request.Header.Set("Origin", "https://untrusted.example.test")
-	response := serve(router, request)
-
-	if response.Code != http.StatusForbidden {
-		t.Fatalf("status = %d, want 403: %s", response.Code, response.Body.String())
-	}
-	if authenticator.ensureDevelopmentUserCalls != 0 {
-		t.Fatalf("rejected upload reached authentication: auth=%d",
-			authenticator.ensureDevelopmentUserCalls)
 	}
 }
 

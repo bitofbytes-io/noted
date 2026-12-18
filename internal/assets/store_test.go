@@ -27,22 +27,40 @@ func TestLocalStoreUsesOpaqueKeysAndRejectsTraversal(t *testing.T) {
 	if _, err := store.Open(context.Background(), "../../etc/passwd"); err == nil {
 		t.Fatal("expected traversal key to be rejected")
 	}
-	reader, err := store.Open(context.Background(), object.Key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if err := reader.Close(); err != nil {
-			t.Error(err)
+	checkContents := func(key string) {
+		t.Helper()
+		reader, err := store.Open(context.Background(), key)
+		if err != nil {
+			t.Fatal(err)
 		}
-	}()
-	body, err := io.ReadAll(reader)
+		defer func() {
+			if err := reader.Close(); err != nil {
+				t.Error(err)
+			}
+		}()
+		body, err := io.ReadAll(reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(body) != "%PDF-fixture" {
+			t.Fatalf("unexpected stored body %q", body)
+		}
+	}
+	checkContents(object.Key)
+	// Older scores have the same opaque identifier with a .pdf extension.
+	legacy := strings.TrimSuffix(object.Key, ".bin") + ".pdf"
+	src, err := store.path(object.Key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(body) != "%PDF-fixture" {
-		t.Fatalf("unexpected stored body %q", body)
+	dst, err := store.path(legacy)
+	if err != nil {
+		t.Fatal(err)
 	}
+	if err := os.Rename(src, dst); err != nil {
+		t.Fatal(err)
+	}
+	checkContents(legacy)
 }
 
 func TestLocalStoreCheckFailsWhenObjectsDirectoryIsGone(t *testing.T) {

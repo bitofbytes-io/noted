@@ -1,26 +1,13 @@
 #!/bin/sh
 set -eu
 
-project=noted
-compose_file=compose.local.yml
-database="noted_migration_test_$$"
-database_url="postgres://noted:noted@localhost:5434/${database}?sslmode=disable"
+. ./scripts/test-database.sh
+create_test_database migration
 
 psql_database() {
-  docker compose -p "$project" -f "$compose_file" exec -T postgres \
+  docker compose -p noted -f compose.local.yml exec -T postgres \
     psql -v ON_ERROR_STOP=1 -U noted -d "$database" -Atc "$1"
 }
-
-cleanup() {
-  docker compose -p "$project" -f "$compose_file" exec -T postgres \
-    psql -v ON_ERROR_STOP=1 -U noted -d postgres \
-    -c "DROP DATABASE IF EXISTS \"$database\" WITH (FORCE)" >/dev/null
-}
-trap cleanup EXIT INT TERM
-
-docker compose -p "$project" -f "$compose_file" exec -T postgres \
-  psql -v ON_ERROR_STOP=1 -U noted -d postgres \
-  -c "CREATE DATABASE \"$database\"" >/dev/null
 
 # Migration versions are the up filenames without their suffix, as Migrate
 # records them.

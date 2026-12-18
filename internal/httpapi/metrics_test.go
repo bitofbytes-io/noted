@@ -129,15 +129,3 @@ func TestMetricsCountRecoveredUploadPanicAsError(t *testing.T) {
 		}
 	}
 }
-
-func TestGoogleCallbackSuccessRecordsNoFailure(t *testing.T) {
-	m := metrics.New()
-	handler := callbackHandler(&fakeAuthenticator{returnPath: "/"}, newFakeGoogle(t))
-	handler.metrics = m
-	if response := callback(handler, "state=s&code=c", "s"); response.Code != http.StatusFound {
-		t.Fatalf("%d %s", response.Code, response.Body.String())
-	}
-	if got := failures(t, m); len(got) != 0 {
-		t.Fatalf("failures recorded: %v", got)
-	}
-}

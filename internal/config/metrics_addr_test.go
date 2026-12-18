@@ -14,6 +14,7 @@ func TestMetricsAddrValidation(t *testing.T) {
 		invalid    bool
 	}{
 		{"", "127.0.0.1:9464", false}, {" off ", "off", false}, {"OFF", "off", false}, {" OfF ", "off", false},
+		{"off", "off", false}, {":9100", ":9100", false},
 		{":0", ":0", false}, {":65535", ":65535", false}, {" 127.0.0.1:9464 ", "127.0.0.1:9464", false},
 		{"[::1]:9464", "[::1]:9464", false}, {"[fe80::1%lo0]:9464", "[fe80::1%lo0]:9464", false},
 		{"unresolved.invalid:9464", "unresolved.invalid:9464", false},

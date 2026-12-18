@@ -56,12 +56,12 @@ func (a *exportSessionAuth) ResolveSession(context.Context, string) (app.User, t
 	return app.User{ID: testUserID}, time.Now().Add(90 * 24 * time.Hour), nil
 }
 func TestLibraryExportRequiresBrowserSession(t *testing.T) {
-	for _, name := range []string{"anonymous", "expired", "disallowed", "shortcut"} {
+	for _, name := range []string{"anonymous", "invalid session", "shortcut"} {
 		t.Run(name, func(t *testing.T) {
 			backend := &exportFakeBackend{fakeBackend: &fakeBackend{}, run: func(context.Context, string, io.Writer) error { t.Error("unauthorized backend called"); return nil }}
 			router := NewRouter(backend, &exportSessionAuth{err: auth.ErrNotAuthenticated}, config.Config{AuthMode: "google"}, metrics.New())
 			request := httptest.NewRequest(http.MethodGet, "/api/library/export", nil)
-			if name == "expired" || name == "disallowed" {
+			if name == "invalid session" {
 				request.AddCookie(&http.Cookie{Name: auth.SessionCookieName, Value: "invalid", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 			}
 			if name == "shortcut" {
