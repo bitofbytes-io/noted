@@ -2,7 +2,6 @@
 @if (store.sourceMode() !== 'all') {
   <button
     class="btn-quiet accent back-to-sources"
-    [disabled]="store.busy()"
     [disabled]="store.locked"
     (click)="store.chooseSource('all')"
   >
