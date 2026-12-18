@@ -48,22 +48,44 @@ func (s *Service) recoverWrite(ctx context.Context, owner, key string) {
 	if err := s.queueAfterWrite(ctx, owner, key); err == nil {
 		return
 	}
-	err := s.recoveryStep(ctx, key, func() error {
-		// Report failures here even if the caller has stopped waiting.
+	done := make(chan struct{})
+	s.markerWrites.Go(func() {
+		defer close(done)
 		if err := s.store.DeferCleanup(owner, key); err != nil {
 			slog.Error("failed to retain asset recovery work")
 		}
-		return nil
 	})
-	if err != nil {
+	select {
+	case <-done:
+	case <-ctx.Done():
 		slog.Warn("asset recovery continuing after deadline")
 	}
 }
 
-// Filesystem calls cannot be cancelled. Let a late marker write finish and
-// share a stalled directory scan across cleanup ticks.
-func (s *Service) recoveryStep(ctx context.Context, key string, run func() error) error {
-	done := s.recovery.DoChan(key, func() (any, error) { return nil, run() })
+// WaitForAssetRecovery lets outstanding marker writes finish after HTTP
+// handlers have drained. A stalled volume cannot extend the shutdown budget.
+func (s *Service) WaitForAssetRecovery(ctx context.Context) error {
+	done := make(chan struct{})
+	go func() {
+		s.markerWrites.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// Filesystem calls cannot be cancelled. Share a stalled directory scan
+// across cleanup ticks while continuing to process existing queue rows.
+func (s *Service) retryDeferred(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	done := s.recoveryScan.DoChan("scan", func() (any, error) {
+		return nil, s.store.RetryCleanup(ctx, s.queueAfterWrite)
+	})
 	select {
 	case result := <-done:
 		return result.Err
@@ -104,11 +126,7 @@ func (s *Service) CleanupImports(ctx context.Context) error {
 	if err = tx.Commit(ctx); err != nil {
 		return err
 	}
-	retryCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	recoveryErr := s.recoveryStep(retryCtx, "scan", func() error {
-		return s.store.RetryCleanup(retryCtx, s.queueAfterWrite)
-	})
-	cancel()
+	recoveryErr := s.retryDeferred(ctx)
 	// Unreferenced opaque keys are never reused. Exclude live references
 	// before limiting the batch so they cannot starve later entries.
 	rows, err := s.pool.Query(ctx, `

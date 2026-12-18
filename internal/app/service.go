@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 
 	"github.com/bitofbytes-io/noted/internal/assets"
@@ -15,7 +16,8 @@ var ErrNotFound = errors.New("not found")
 type Service struct {
 	pool           *pgxpool.Pool
 	store          assets.Store
-	recovery       singleflight.Group
+	markerWrites   sync.WaitGroup
+	recoveryScan   singleflight.Group
 	maxUploadBytes int64
 	imslp          *imslpSearcher
 	shortcuts      *userLimiter

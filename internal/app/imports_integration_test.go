@@ -644,12 +644,11 @@ func TestIntegrationDraftReplyKeepsOwnRevision(t *testing.T) {
 
 type delayedMarkerStore struct {
 	assets.Store
-	release, written chan struct{}
+	release chan struct{}
 }
 
 func (s delayedMarkerStore) DeferCleanup(owner, key string) error {
 	<-s.release
-	defer close(s.written)
 	return s.Store.DeferCleanup(owner, key)
 }
 
@@ -698,23 +697,28 @@ func TestIntegrationRecoverUncertainWrites(t *testing.T) {
 	cancel()
 	// A stalled mount must not keep an expired request open. The marker
 	// still needs to be written when the mount comes back.
-	delayed := delayedMarkerStore{s.store, make(chan struct{}), make(chan struct{})}
+	delayed := delayedMarkerStore{s.store, make(chan struct{})}
+	interrupted := NewService(pool, delayed)
 	returned := make(chan struct{})
 	go func() {
-		NewService(pool, delayed).recoverWrite(expired, owner, orphan.Key)
+		interrupted.recoverWrite(expired, owner, orphan.Key)
 		close(returned)
 	}()
 	select {
 	case <-returned:
-		close(delayed.release)
+		drainCtx, stop := context.WithTimeout(ctx, 20*time.Millisecond)
+		err := interrupted.WaitForAssetRecovery(drainCtx)
+		stop()
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("shutdown ignored blocked marker or deadline: %v", err)
+		}
 	case <-time.After(time.Second):
 		close(delayed.release)
 		t.Fatal("recovery waited for a stalled marker write")
 	}
-	select {
-	case <-delayed.written:
-	case <-ctx.Done():
-		t.Fatal("marker was abandoned after timeout")
+	close(delayed.release)
+	if err := interrupted.WaitForAssetRecovery(ctx); err != nil {
+		t.Fatal(err)
 	}
 	s = restart()
 	if err := s.CleanupImports(ctx); err == nil {

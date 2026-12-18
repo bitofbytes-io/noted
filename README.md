@@ -307,6 +307,16 @@ which must be mounted from persistent storage. NAS PostgreSQL/NFS provisioning,
 backups, Traefik configuration, and monitoring remain deployment-environment
 work.
 
+Keep the asset volume's `temporary/cleanup-*` markers through restarts and
+rollbacks. They record failed imports awaiting a database reference check.
+Earlier API images still process the database deletion queue but ignore these
+markers. Before a permanent downgrade, pause new imports and let a compatible
+worker process pending markers against the same database and volume. After a
+temporary rollback, cleanup resumes when a compatible worker returns. Never
+delete a score based on a marker alone. If the API logs pending or failed
+marker writes, reconcile untracked objects against both piece PDFs and import
+assets before removing any files.
+
 ## Dependency updates (Renovate)
 
 The Mend Renovate GitHub app, installed for the organization, reads
