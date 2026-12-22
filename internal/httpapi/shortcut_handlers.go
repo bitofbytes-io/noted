@@ -15,6 +15,7 @@ import (
 
 	"github.com/bitofbytes-io/noted/internal/app"
 	"github.com/bitofbytes-io/noted/internal/auth"
+	"github.com/bitofbytes-io/noted/internal/config"
 	"github.com/bitofbytes-io/noted/internal/metrics"
 )
 
@@ -143,7 +144,7 @@ func bearerToken(header string) (string, bool) {
 // A token outlives sessions, so its owner must still be allowed in the current
 // auth mode: the seeded learner in development, an allow-listed email with Google.
 func (h *Handler) shortcutOwnerAllowed(user app.User) bool {
-	email := strings.ToLower(strings.TrimSpace(user.Email))
+	email := config.NormalizeEmail(user.Email)
 	if h.config.AuthMode == "development" {
 		return email != "" && email == h.config.DevUserEmail
 	}

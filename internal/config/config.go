@@ -80,7 +80,7 @@ func Load() (Config, error) {
 		MaxUploadBytes: 50 << 20,
 		AllowedOrigin:  allowedOrigin,
 		AuthMode:       value("AUTH_MODE", "development"),
-		DevUserEmail:   normalizeEmail(value("DEV_USER_EMAIL", "learner@noted.local")),
+		DevUserEmail:   NormalizeEmail(value("DEV_USER_EMAIL", "learner@noted.local")),
 		FrontendURL:    frontendURL,
 		GoogleClientID: googleClientID,
 		GoogleSecret:   googleSecret,
@@ -227,7 +227,7 @@ func normalizeEmails(values []string) []string {
 	result := make([]string, 0, len(values))
 	seen := map[string]struct{}{}
 	for _, value := range values {
-		email := normalizeEmail(value)
+		email := NormalizeEmail(value)
 		if email == "" {
 			continue
 		}
@@ -240,7 +240,8 @@ func normalizeEmails(values []string) []string {
 	return result
 }
 
-func normalizeEmail(value string) string {
+// NormalizeEmail returns the address used for account and allowlist comparisons.
+func NormalizeEmail(value string) string {
 	return strings.ToLower(strings.TrimSpace(value))
 }
 

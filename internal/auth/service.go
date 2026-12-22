@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/bitofbytes-io/noted/internal/app"
+	"github.com/bitofbytes-io/noted/internal/config"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -49,7 +50,7 @@ type Service struct {
 func NewService(pool *pgxpool.Pool, allowedEmails []string, sessionTTL time.Duration) *Service {
 	allowed := make(map[string]struct{}, len(allowedEmails))
 	for _, email := range allowedEmails {
-		allowed[normalizeEmail(email)] = struct{}{}
+		allowed[config.NormalizeEmail(email)] = struct{}{}
 	}
 	return &Service{
 		pool: pool, allowedEmails: allowed, sessionTTL: sessionTTL, now: time.Now,
@@ -57,7 +58,7 @@ func NewService(pool *pgxpool.Pool, allowedEmails []string, sessionTTL time.Dura
 }
 
 func (s *Service) EnsureDevelopmentUser(ctx context.Context, email string) (app.User, error) {
-	email = normalizeEmail(email)
+	email = config.NormalizeEmail(email)
 	displayName := "Local learner"
 	var user app.User
 	err := s.pool.QueryRow(ctx, `
@@ -109,7 +110,7 @@ func (s *Service) ConsumeLoginState(ctx context.Context, value string) (string, 
 }
 
 func (s *Service) AuthenticateGoogle(ctx context.Context, identity GoogleIdentity) (app.User, error) {
-	email := normalizeEmail(identity.Email)
+	email := config.NormalizeEmail(identity.Email)
 	if !identity.Verified || strings.TrimSpace(identity.Subject) == "" {
 		return app.User{}, ErrEmailNotAllowed
 	}
@@ -216,7 +217,7 @@ func (s *Service) ResolveSession(ctx context.Context, value string) (app.User, t
 	if err != nil {
 		return app.User{}, time.Time{}, fmt.Errorf("resolve session: %w", err)
 	}
-	if _, allowed := s.allowedEmails[normalizeEmail(user.Email)]; !allowed {
+	if _, allowed := s.allowedEmails[config.NormalizeEmail(user.Email)]; !allowed {
 		if _, err := s.pool.Exec(ctx, `DELETE FROM user_sessions WHERE user_id=$1`, user.ID); err != nil {
 			return app.User{}, time.Time{}, fmt.Errorf("revoke disallowed user sessions: %w", err)
 		}
@@ -251,10 +252,6 @@ type rowScanner interface {
 
 func scanUser(row rowScanner, user *app.User) error {
 	return row.Scan(&user.ID, &user.Email, &user.DisplayName, &user.AvatarURL)
-}
-
-func normalizeEmail(value string) string {
-	return strings.ToLower(strings.TrimSpace(value))
 }
 
 func randomToken() (string, error) {

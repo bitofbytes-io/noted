@@ -15,9 +15,9 @@ func TestIntegrationUserOwnership(t *testing.T) {
 	ctx, pool, service := librarySetup(t)
 	userA := developmentUser(t, ctx, pool)
 	userB := developmentUser(t, ctx, pool)
-	googleAuth := auth.NewService(pool, []string{userA.Email}, time.Hour)
+	googleAuth := auth.NewService(pool, []string{" " + userA.Email}, time.Hour)
 	googleUser, err := googleAuth.AuthenticateGoogle(ctx, auth.GoogleIdentity{
-		Subject: "google-" + userA.ID, Email: strings.ToUpper(userA.Email),
+		Subject: "google-" + userA.ID, Email: strings.ToUpper(userA.Email) + " ",
 		DisplayName: "Owner A", Verified: true,
 	})
 	if err != nil || googleUser.ID != userA.ID {
