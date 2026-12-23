@@ -42,7 +42,7 @@
   height: 16px;
   margin-top: -8px;
   border: 2px solid var(--line-strong);
-  border-top-color: var(--green);
+  border-top-color: var(--red-text);
   border-radius: 50%;
   animation: imslp-spin 0.8s linear infinite;
 }
@@ -84,10 +84,14 @@
     opacity 150ms ease;
 }
 
-.imslp-results li:hover,
+@media (hover: hover) {
+  .imslp-results li:hover {
+    background: var(--subtle);
+  }
+}
 .imslp-results li:focus-within,
 .imslp-results li.chosen {
-  background: var(--green-soft);
+  background: var(--subtle);
 }
 
 .imslp-results.stale li {
@@ -195,7 +199,7 @@
   align-items: center;
   gap: 6px;
   margin-top: 6px;
-  color: var(--green);
+  color: var(--red-text);
   font-size: 12px;
   font-weight: 600;
 }
@@ -204,7 +208,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--green);
+  background: var(--red);
   content: '';
 }
 
@@ -243,8 +247,8 @@
 
 .imslp-drop.hot {
   border-style: solid;
-  border-color: var(--green);
-  background: var(--green-soft);
+  border-color: var(--red-text);
+  background: var(--subtle);
 }
 
 .imslp-drop p {
@@ -253,7 +257,7 @@
 }
 
 .imslp-drop .drop-match {
-  color: var(--green);
+  color: var(--red-text);
   font-weight: 500;
 }
 
@@ -285,7 +289,7 @@
 }
 
 :host(.drop-hot) {
-  outline: 2px solid var(--green);
+  outline: 2px solid var(--red);
   outline-offset: 8px;
 }
 

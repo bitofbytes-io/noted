@@ -1,29 +1,45 @@
-# Noted Binder Visual Direction
-
-## Moonrise
-
-The approved Moonrise design gives the library the character of a collection
-of bound scores. Newsreader sets titles and credits. Inter carries the controls.
-The selected piece sets the masthead color and displays its own cover illustration above the
-ivory shelf. The reader keeps its dark surround and unobstructed score.
+# Recital
 
 ## Library
 
-- Select a cover or use the previous and next controls to put a piece on the
-  stand. The title and the Open score button lead directly to the reader.
-- Shelf and list use the same search, filters, ordering, favorites, listening
-  links, status and detail actions. Search makes room for the matches by
-  hiding the stand. Selecting artwork never opens a separate editing page.
-- Every piece has an automatic cover. The app uses the title, aliases,
-  catalogue number, composer and piece ID, with no need to inspect the PDF.
-  The original Moonrise illustrations and panoramas ship in
-  `web/public/moonrise`. Bundled illustrations and panoramas can recur across pieces.
-- Edit piece includes the actual cover preview. Generate and Restore original
-  affect only that piece when Save changes is selected; Cancel discards cover edits.
-  There is no separate scene picker; the stand always uses the cover illustration.
-  Existing saved appearances remain valid. Shelf/list preferences stay on the device.
-- Add piece and unfinished drafts still lead to Prepare. Edit details retains
-  the PDF download and page preparation actions.
+Keep the music easy to find at the piano. Search, Add and account stay above
+the scrollable list. Keep the background white and the headings bold. Use
+red for the poster, selected tabs and ready rings. The same square controls,
+Archivo type and black primary buttons carry through sign-in, Prepare,
+Composers and dialogs.
+
+Show the most recently opened scores with a PDF above the list, followed by
+unfinished drafts. Each recent tile has one painting. Only draw visible
+paintings and let long titles wrap. Keep artwork out of the list. A row has
+five quarter rings, a title, optional heart, supporting details and recent
+practice text. The row opens the score directly. A piece without a PDF opens
+the editor.
+
+Each exact composer spelling gets one heading. Keep the best search result
+black with white text. Enter opens it. Group matching pieces under the
+composer of each successive best match. The details button opens a sheet
+with a painting, completed paintings, six months of daily marks and actions.
+Show actions first on phones. Account links to the composer merge tool.
+
+## Tonight you could play
+
+List ready scores that have a PDF, strongest first. Include Shelved pieces.
+Show piece and page totals. From the innermost ring outward, seven rings
+represent Monday through Sunday. For a practiced day, the black arc covers
+the smaller of 82% and 16% plus 11% per distinct piece. Other rings stay
+faint white. Describe only recent practice. Avoid grades, streaks and warnings.
+
+The poster stays on the right above 900px. At narrower widths it starts as a
+red bar before the list. Show all expands it. A new arrival expands it too.
+The first day shows pencil sketches and an empty poster without sample history.
+
+## Returning from a score
+
+For a newly recorded day, dim the library and grow the painting for 400ms.
+Draw its next stroke from 500 to 1350ms. Shrink back from 1700 to 2100ms,
+then fill the rings over 900ms. A new poster entry arrives at 2950ms.
+Taps and keys dismiss the animation and still perform their normal action.
+Reduced motion skips directly to the result. Never show the reward over music.
 
 ## Reader
 
@@ -55,9 +71,17 @@ ivory shelf. The reader keeps its dark surround and unobstructed score.
 - Reader controls may wrap but must never hide a required control off-screen.
 - Safe-area insets are applied to the reader bars, modal footer, and page shell.
 
-## Excluded visual patterns
+## Device verification
 
-- No dashboards, weekly metrics, practice progress, bottom navigation, or
-  intermediate piece-detail page.
-- Reserve illustration, decorative type and shadows for the library, its
-  bindings and sign-in. Keep the preparation and reading surfaces functional.
+Touch WebKit checks cover 1366×954, 1024×1292, 1194×760, 834×1120,
+1133×670, 744×1059, 678×954, 375×954, 390×664 and 844×340. They cover
+the responsive layout. A fixture PDF checks reader return and practice.
+
+The following physical checks remain unverified on a 13-inch iPad.
+
+- Find five pieces in Safari in both orientations and Split View. Repeat
+  from the Home Screen and check VoiceOver navigation and readiness labels.
+- Rotate while searching, viewing details and reading a score.
+- Turn pages with a Bluetooth pedal. Confirm one practice for the day.
+- Lock the device or close Safari after opening a score and verify persistence.
+- Judge the brightness of the red poster at the piano in evening light.

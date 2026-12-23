@@ -1,11 +1,12 @@
 .composers {
   max-width: var(--page-max-wide);
   margin: 0 auto;
-  padding: 0 var(--page-pad) 64px;
+  padding: env(safe-area-inset-top) max(var(--page-pad), env(safe-area-inset-right))
+    calc(64px + env(safe-area-inset-bottom)) max(var(--page-pad), env(safe-area-inset-left));
 }
 .heading {
   padding: 40px 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 2px solid var(--ink);
   h1 {
     font-size: clamp(32px, 5vw, 48px);
   }
@@ -16,7 +17,7 @@
 }
 .group {
   padding: 24px 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 2px solid var(--ink);
   h2 {
     margin-bottom: 16px;
   }
@@ -44,7 +45,7 @@ summary {
   }
   a {
     padding: 10px 0;
-    color: var(--green);
+    color: var(--red-text);
   }
 }
 small,
@@ -85,7 +86,7 @@ fieldset {
   margin: 24px 0;
 }
 legend {
-  font-weight: 600;
+  font-weight: 800;
 }
 .spelling {
   display: flex;
@@ -96,7 +97,7 @@ legend {
   input {
     width: 22px;
     height: 22px;
-    accent-color: var(--green);
+    accent-color: var(--red-text);
     flex-shrink: 0;
   }
 }

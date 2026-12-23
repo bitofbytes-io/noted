@@ -34,7 +34,7 @@
   align-items: flex-end;
   gap: 24px;
   padding: 40px 0 24px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 2px solid var(--ink);
 }
 
 .heading-copy {
@@ -43,7 +43,7 @@
 
 h1 {
   font-size: clamp(30px, 4vw, 40px);
-  font-weight: 600;
+  font-weight: 800;
   line-height: 1.1;
 }
 
@@ -80,8 +80,10 @@ h1 {
   transition: color 150ms ease;
 }
 
-.steps button:hover:not(:disabled) {
-  color: var(--ink);
+@media (hover: hover) {
+  .steps button:hover:not(:disabled) {
+    color: var(--ink);
+  }
 }
 
 .steps button:disabled {
@@ -94,9 +96,9 @@ h1 {
   display: inline-grid;
   place-items: center;
   border: 1px solid var(--line-strong);
-  border-radius: 50%;
+
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 800;
   transition:
     background 150ms ease,
     border-color 150ms ease,
@@ -105,12 +107,12 @@ h1 {
 
 .steps .active {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 800;
 }
 
 .steps .active .step-number {
-  border-color: var(--green);
-  background: var(--green);
+  border-color: var(--red);
+  background: var(--red);
   color: white;
 }
 

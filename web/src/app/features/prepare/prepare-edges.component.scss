@@ -30,12 +30,12 @@
   width: 14px;
   height: 14px;
   margin: 15px;
-  border: 2px solid var(--green);
+  border: 2px solid var(--red);
   background: white;
 }
 
 .corner:focus-visible {
-  outline: 3px solid var(--green);
+  outline: 3px solid var(--red);
   outline-offset: 2px;
 }
 
@@ -53,7 +53,7 @@
 
 .edge-overlay polygon {
   fill: none;
-  stroke: var(--green);
+  stroke: var(--red);
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
 }

@@ -190,15 +190,27 @@ can recompute stale keys when it reads a piece with a changed composer.
   removed with the piece. Include them in both export formats. Never infer
   history from reader state or change that state when marking a day.
 
-### Quality and operations
+- BND-045: Recent practice contributes `0.5 ** (daysAgo / 21)` per day.
+  Sum the recent dates in the piece summary. A score of 4.5 fills five
+  rings and earns a piece with a PDF a place on the poster. Show the date
+  through which it stays ready, or the number of further daily practices
+  needed. Never infer ability. Display six calendar months in details.
+- BND-046: Each recorded day adds one stroke to a deterministic painting
+  seeded by the piece ID. The 24th stroke completes it. Day 25 starts
+  painting two. Keep finished paintings in details. Only undo removes a
+  stroke. Play the dismissible reward once on return or manual mark.
+  Respect reduced motion. Reloading and repeat opens earn no extra stroke.
 
-- BND-030: The Moonrise library has shelf and list views. Every existing and
-  new piece gets a cover, including shelved and PDF-less entries. The stand uses that cover illustration.
-  Optional cover changes are private to the owner and follow the piece across
-  devices. Selecting a cover previews the piece. Opening a score still goes
-  directly to the reader, which stays free of decorative artwork.
-- BND-031: Touch targets are at least 44px and the library and reader work at
-  1024x1366 portrait and common phone/desktop sizes.
+## Quality and operations
+
+- BND-030: Recital keeps search, Add and account visible. Use a white list
+  with a fixed red poster above 900px and a collapsible red bar at narrower
+  widths. Show paintings on recent tiles and in details. Keep rows compact.
+  The details sheet holds status, favorite, practice, Listen when available,
+  and Edit details. Account links to composer browsing and spelling merges.
+  Retain stored appearances and the existing batch API for rollback.
+- BND-031: Touch targets are at least 44px except for the draggable letter
+  strip. The library and reader support iPad, Split View, phones and desktops.
 - BND-032: A clean checkout starts with the documented setup commands.
 - BND-033: API tests cover validation, storage path safety, search filters, range
   delivery, and reader-state validation; browser tests cover core library and
@@ -207,7 +219,7 @@ can recompute stale keys when it reads a piece with a changed composer.
 
 ## Deferred
 
-Practice timers, weekly summaries, learning, OMR, MusicXML,
+Practice timers, lessons, OMR, MusicXML,
 synthesized or in-app/reference playback, playback synchronization, annotations,
 IMSLP fetching, photo stitching, sharing, and offline mode are not part of v1.
 

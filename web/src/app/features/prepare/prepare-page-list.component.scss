@@ -10,9 +10,11 @@
   border-color: var(--ink);
 }
 
-.icon-button.framed:hover:not(:disabled) {
-  background: var(--green-soft);
-  color: var(--ink);
+@media (hover: hover) {
+  .icon-button.framed:hover:not(:disabled) {
+    background: var(--subtle);
+    color: var(--ink);
+  }
 }
 
 .source-range {
@@ -51,7 +53,7 @@
 }
 
 .thumbnail.active {
-  border-color: var(--green);
+  border-color: var(--red-text);
 }
 
 .thumbnail button {
@@ -83,7 +85,7 @@
 }
 
 .adjusted-marker {
-  color: var(--green);
+  color: var(--red-text);
   font-size: 11px;
   font-weight: 600;
 }

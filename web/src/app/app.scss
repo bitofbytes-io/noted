@@ -1,69 +1,37 @@
-:host {
-  display: block;
-  min-height: 100dvh;
-}
-
 .auth-gate {
   min-height: 100dvh;
   display: grid;
-  place-items: center;
-  padding: max(24px, env(safe-area-inset-top)) var(--page-pad)
-    max(24px, env(safe-area-inset-bottom));
-  background:
-    linear-gradient(90deg, #03252c 2%, #03252cee 26%, #03252c30 78%),
-    #03252c url('/moonrise/scene-moon.webp') 72% center / cover;
-  color: #fff8e7;
-  --focus-ring: #fadd99;
-  justify-items: start;
-  padding-inline: max(var(--page-pad), calc((100% - 1140px) / 2));
+  align-items: center;
+  padding: calc(36px + env(safe-area-inset-top)) max(7vw, env(safe-area-inset-right))
+    calc(36px + env(safe-area-inset-bottom)) max(7vw, env(safe-area-inset-left));
 }
-
 .auth-card {
-  width: min(100%, 560px);
-  padding: clamp(32px, 8vw, 64px) 0;
-  text-shadow: 0 1px 9px #0007;
+  width: min(100%, 620px);
+  margin: auto;
 }
-
-.auth-card > p {
-  max-width: 440px;
-  margin: 0;
-  color: #fff8e7;
-  font-size: 17px;
-  line-height: 1.6;
-}
-
-.auth-card h1 {
-  margin: 0 0 20px;
-  font-size: clamp(40px, 7vw, 64px);
-  font-family: var(--book);
-  font-weight: 420;
-  letter-spacing: -0.04em;
-  line-height: 1.02;
-}
-
-.auth-mark {
-  display: block;
-  width: 40px;
-  height: 40px;
-}
-
-.auth-card > .auth-mark {
-  margin-bottom: 24px;
-}
-
 .auth-wordmark {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 40px;
-  font: 520 38px/1 var(--book);
-  letter-spacing: -0.055em;
+  padding-bottom: 18px;
+  margin-bottom: 28px;
+  border-bottom: 5px solid;
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
 }
-
-.auth-card .btn-primary {
-  margin-top: 28px;
-  background: #fadd99;
-  border-color: #fadd99;
-  color: var(--ink);
-  text-shadow: none;
+h1 {
+  font-size: clamp(38px, 6vw, 70px);
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+p {
+  color: var(--ink-muted);
+  font-size: 19px;
+  line-height: 1.4;
+  max-width: 40ch;
+}
+.btn-primary {
+  margin-top: 12px;
+  font-size: 18px;
 }
