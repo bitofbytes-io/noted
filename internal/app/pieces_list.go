@@ -23,13 +23,17 @@ const pieceTables = `
 	LEFT JOIN reader_states r ON r.piece_id=p.id`
 
 const summaryColumns = `p.id, p.title, p.composer, p.aliases, p.favorite, p.status, p.listening_url,
-	f.page_count, r.updated_at, p.created_at, p.search_text, p.appearance, p.opus, p.music_key`
+	f.page_count, r.updated_at, p.created_at, p.search_text, p.appearance, p.opus, p.music_key, r.last_page,
+ (SELECT count(*) FROM piece_practices WHERE piece_id=p.id),
+ ARRAY(SELECT to_char(practiced_on,'YYYY-MM-DD') FROM piece_practices
+       WHERE piece_id=p.id AND practiced_on >= (now() AT TIME ZONE 'UTC')::date-189
+       ORDER BY practiced_on DESC)`
 
 func scanSummary(row pgx.CollectableRow) (PieceSummary, error) {
 	var p PieceSummary
 	var pages *int
 	err := row.Scan(&p.ID, &p.Title, &p.Composer, &p.Aliases, &p.Favorite, &p.Status,
-		&p.ListeningURL, &pages, &p.LastPlayedAt, &p.CreatedAt, &p.SearchText, &p.Appearance, &p.Opus, &p.MusicKey)
+		&p.ListeningURL, &pages, &p.LastPlayedAt, &p.CreatedAt, &p.SearchText, &p.Appearance, &p.Opus, &p.MusicKey, &p.LastPage, &p.PracticeCount, &p.PracticeDays)
 	if pages != nil {
 		p.PDF = &SummaryPDF{PageCount: *pages, ContentURL: "/api/pieces/" + p.ID + "/pdf"}
 	}

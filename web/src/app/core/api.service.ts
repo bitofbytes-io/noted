@@ -39,6 +39,19 @@ export class ApiService {
       );
   }
 
+  recordPractice(id: string, date: string): Observable<boolean> {
+    return this.http
+      .put<void>(`/api/pieces/${id}/practices/${date}`, null, {
+        observe: 'response',
+        keepalive: true,
+        timeout: 5000,
+      })
+      .pipe(map((response) => response.status === 201));
+  }
+  undoPractice(id: string, date: string): Observable<void> {
+    return this.http.delete<void>(`/api/pieces/${id}/practices/${date}`);
+  }
+
   imports(): Observable<ImportDraft[]> {
     return this.http.get<ImportDraft[]>('/api/imports/');
   }

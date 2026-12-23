@@ -31,6 +31,7 @@ import {
 } from '@lucide/angular';
 import { combineLatest, firstValueFrom } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { PracticeService } from '../../core/practice.service';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { rememberedLibraryParams } from '../../core/library-address';
 import { Piece, ReaderMode, ReaderState } from '../../core/models';
@@ -76,6 +77,8 @@ export class ReaderComponent implements AfterViewInit, OnDestroy {
   @ViewChild('metronome', { read: ElementRef }) private metronome?: ElementRef<HTMLElement>;
   @ViewChildren('scoreCanvas') private canvases!: QueryList<ElementRef<HTMLCanvasElement>>;
   @ViewChildren('scrollPage') private scrollPages!: QueryList<ElementRef<HTMLElement>>;
+  private readonly practice = inject(PracticeService);
+  private leavePractice?: () => void;
   private readonly api = inject(ApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -164,6 +167,7 @@ export class ReaderComponent implements AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.destroyed = true;
+    this.leavePractice?.();
     this.renderer.reset();
     this.wakeLock.stop();
     this.readerState.saveNow();
@@ -205,6 +209,8 @@ export class ReaderComponent implements AfterViewInit, OnDestroy {
         const metrics = await this.pdf.load(piece.pdf.contentUrl);
         if (this.destroyed) return;
         this.metrics.set(metrics);
+        // A successful open counts once. Reloading or turning pages adds no time or activity.
+        this.leavePractice ??= this.practice.opened(this.pieceId);
         this.currentPage.set(clamp(Math.round(state.lastPage), 1, metrics.length));
         this.layout.halfTurned.set(false);
         this.loading.set(false);

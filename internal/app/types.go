@@ -45,20 +45,23 @@ type Piece struct {
 // so SearchText, the stored folded title, composer, aliases and notes, stands in
 // for the notes there. GET /api/pieces/{id}/ has the whole piece.
 type PieceSummary struct {
-	Appearance   *Appearance `json:"appearance,omitempty"`
-	Opus         string      `json:"opus,omitempty"`
-	MusicKey     string      `json:"musicKey,omitempty"`
-	ID           string      `json:"id"`
-	Title        string      `json:"title"`
-	Composer     string      `json:"composer"`
-	Aliases      string      `json:"aliases"`
-	Favorite     bool        `json:"favorite"`
-	Status       string      `json:"status"`
-	ListeningURL string      `json:"listeningUrl"`
-	PDF          *SummaryPDF `json:"pdf"`
-	LastPlayedAt *time.Time  `json:"lastPlayedAt"`
-	CreatedAt    time.Time   `json:"createdAt"`
-	SearchText   string      `json:"searchText"`
+	PracticeCount int         `json:"practiceCount"`
+	PracticeDays  []string    `json:"practiceDays"`
+	LastPage      *int        `json:"lastPage,omitempty"`
+	Appearance    *Appearance `json:"appearance,omitempty"`
+	Opus          string      `json:"opus,omitempty"`
+	MusicKey      string      `json:"musicKey,omitempty"`
+	ID            string      `json:"id"`
+	Title         string      `json:"title"`
+	Composer      string      `json:"composer"`
+	Aliases       string      `json:"aliases"`
+	Favorite      bool        `json:"favorite"`
+	Status        string      `json:"status"`
+	ListeningURL  string      `json:"listeningUrl"`
+	PDF           *SummaryPDF `json:"pdf"`
+	LastPlayedAt  *time.Time  `json:"lastPlayedAt"`
+	CreatedAt     time.Time   `json:"createdAt"`
+	SearchText    string      `json:"searchText"`
 }
 
 // SummaryPDF is as much of a piece's PDF as a library row needs.

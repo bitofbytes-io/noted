@@ -232,3 +232,10 @@ func (fake *fakeBackend) SaveAppearances(_ context.Context, owner string, change
 	fake.appearanceUserID, fake.appearanceChanges = owner, changes
 	return fake.appearanceErr
 }
+
+func (fake *fakeBackend) SetPractice(_ context.Context, owner, id, date string, record bool) (bool, error) {
+	if owner != testUserID || id != testPieceID {
+		return false, app.ErrNotFound
+	}
+	return record && date == "2026-12-23", nil
+}
