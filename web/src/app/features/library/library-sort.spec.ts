@@ -41,4 +41,28 @@ describe('Recital grouping', () => {
     expect(tiles()).toEqual([]);
     expect(titles().at(-1)).toBe('Invention No. 7');
   });
+
+  it('groups search by strongest match and keeps keyboard navigation in display order', async () => {
+    const { root, type, input, render, navigate } = await libraryFixture({
+      rows: [
+        testPiece({ id: 'a', composer: 'A', title: 'Prelude', pdf: rows[0].pdf }),
+        testPiece({ id: 'b', composer: 'B', title: 'Prelude', pdf: rows[0].pdf }),
+        testPiece({ id: 'c', composer: 'A', title: 'Waltz', notes: 'Prelude', pdf: rows[0].pdf }),
+      ],
+    });
+    await type('prelude');
+    const ids = [...root.querySelectorAll<HTMLElement>('[data-row]')].map(
+      (row) => row.dataset['row'],
+    );
+    expect(ids).toEqual(['a', 'c', 'b']);
+    expect(root.querySelectorAll('.group h2')).toHaveLength(2);
+    const press = (target: Element, key: string) =>
+      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    press(input, 'Enter');
+    await render();
+    expect(navigate).toHaveBeenCalledWith(['/reader', 'a']);
+    press(input, 'ArrowDown');
+    press(document.activeElement!, 'ArrowDown');
+    expect(document.activeElement?.closest('article')?.dataset['row']).toBe('c');
+  });
 });

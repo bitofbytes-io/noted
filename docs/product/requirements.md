@@ -67,29 +67,20 @@ piano, and read it on a 13-inch iPad with hands-free page advancement.
   per second per user with an eight-request burst; throttling is retriable.
   Migration 13 bounds index-build lock/time waits; rollback removes only the
   index and retains the potentially shared pg_trgm extension.
-- BND-035: Each piece is Learning, Playing or Shelved (new and existing pieces
-  start as Playing), separate from Favorite, and its status can be changed from
-  the library row or the details dialog. One library menu, the same quiet
-  menu as the Sort (green check on the current choice), filters by
-  Learning & Playing (the first-time default), All, Favorites, Learning,
-  Playing or Shelved. A search never hides a Shelved piece in the default view.
-  The library opens on the filter the user last chose, stored on the server so
-  it follows them across devices.
-- BND-036: A quiet "Sort" menu on the piece-count line orders the library by
-  Title (the first-time default), Composer (by surname), Recently played,
-  Recently added or Fresh (least recently played first, never-played pieces
-  leading). Favorites are not pinned. A piece's last play is its reader
-  state's last save. Under Recently played and Fresh each row says when it was
-  last played. Only the Recently played sort offers the Continue row. With that
-  sort and the search empty, a Continue row offers the piece with a PDF played
-  most recently in the whole library, whatever the filter or its status, if
-  that was within the last 14 days. It has the usual row actions (Listen,
-  status, favorite, edit), and the list below leaves that piece out so it never
-  shows twice. Title, Composer, Recently added and Fresh keep every matching
-  piece in the chosen order, including after opening a piece and returning
-  from the reader. While searching there is no Continue row and the piece
-  shows among the results. The sort is remembered per user on the server, like
-  the filter.
+- BND-035: Pieces start as Playing. Change Learning, Playing or Shelved
+  independently of Favorite on the details sheet. All includes Shelved.
+  The other tabs show Learning, Favorites or Shelved. Older links to
+  Learning & Playing or Playing open All.
+- BND-036: Composers groups exact saved spellings by surname with unknown
+  composers last and numeric title order within a group. Titles groups by
+  initial. Last played groups by time since the last reader save. Old links
+  to Fresh or Recently added open Composers. Store explicit view choices per
+  user on the server. Migration 17 sets everyone to All and Composers once.
+  Outside search and Last played, All also shows recently opened scores
+  with PDFs. Returning from a score restores the search and list position.
+  During search, rank the matches first using BND-004, then show each composer
+  once in order of their strongest match. Keep ranked order within each
+  group. Enter opens the top match and arrow keys follow the displayed rows.
 - BND-005: Selecting a piece with a PDF opens its reader directly.
 - BND-006: A user can add or replace the one PDF attached to a piece through
   Prepare (Add PDF, or Edit or replace PDF, in the details dialog). There is no
