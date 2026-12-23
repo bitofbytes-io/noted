@@ -115,7 +115,6 @@ export type PieceSummary = Pick<
   practiceCount?: number;
   practiceDays?: string[];
   lastPage?: number;
-  appearance?: import('./appearance').Appearance | null;
   opus?: string;
   musicKey?: string;
   pdf: Pick<PiecePdf, 'pageCount' | 'contentUrl'> | null;

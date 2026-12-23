@@ -10,7 +10,7 @@
 .empty-state > svg {
   width: 32px;
   height: 32px;
-  color: var(--green);
+  color: var(--red-text);
 }
 
 .empty-state h2 {
@@ -105,12 +105,6 @@
 }
 
 @media (max-width: 620px) {
-  /* The sort menu opens in the flow, on its own line under the count. */
-  .results-count {
-    flex-wrap: wrap;
-    row-gap: 0;
-  }
-
   .editor {
     width: 100vw;
     max-width: none;
@@ -120,7 +114,8 @@
   }
 
   .editor form {
-    padding: 22px 20px calc(22px + env(safe-area-inset-bottom));
+    padding: calc(22px + env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+      calc(22px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
   }
 
   .editor-actions {
@@ -132,12 +127,6 @@
 
 :host {
   --poster: clamp(330px, 31vw, 430px);
-  --red: #d4290c;
-  --ink: #111;
-  --paper: #fff;
-  --paper-raised: #fff;
-  --ink-muted: #505050;
-  --focus-ring: #1b4fd8;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
@@ -145,11 +134,9 @@
   overflow: hidden;
   background: white;
   color: var(--ink);
-  font:
-    500 17px/1.2 'Archivo Variable',
-    'Arial Unicode MS',
-    'Apple Symbols',
-    sans-serif;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.2;
   padding-left: env(safe-area-inset-left);
   padding-right: calc(var(--poster) + env(safe-area-inset-right));
   -webkit-text-size-adjust: 100%;

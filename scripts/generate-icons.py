@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package the shared Moonrise emblem for browsers and Home Screens."""
+"""Package the shared Recital emblem for browsers and Home Screens."""
 
 from io import BytesIO
 from pathlib import Path
@@ -11,9 +11,9 @@ from resvg_py import svg_to_bytes
 
 
 PUBLIC = Path(__file__).resolve().parents[1] / "web" / "public"
-EMBLEM = PUBLIC / "moonrise" / "emblem.svg"
-BACKGROUND = "#03252c"
-VERSION = "v4"
+EMBLEM = PUBLIC / "recital.svg"
+BACKGROUND = "#d4290c"
+VERSION = "v5"
 
 
 def icon_svg(side):

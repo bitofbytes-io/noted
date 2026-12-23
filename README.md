@@ -193,19 +193,20 @@ directory within 2 seconds. It returns 200
 and `"error"` for each failing dependency. Error details go only to the API log.
 Point stack healthchecks and uptime monitors at `/api/ready`.
 
-## Moonrise covers
+## Recital library
 
-Run migrations before starting the updated API. Migration `000015_moonrise`
-adds a nullable appearance to each piece. Existing rows immediately use the
-automatic design in the updated UI. No backfill, image generation service,
-extra credentials or PDF processing is required.
+Run migrations before starting the updated API. Migration 16 adds private
+practice dates without backfilling anything. Migration 17 sets the view
+preferences to All and Composers once. Later choices follow the user.
+The previous cover data and `PATCH /api/library/appearances` remain available
+for rollback. No score, original asset or reader state needs conversion.
 
-Select a cover to preview the scene, or select the title to open the score.
-Cover studio and Scenes auto-save changes to the signed-in user's library.
-`PATCH /api/library/appearances` accepts a batch of piece IDs with previous
-and next appearance values (`before` and `after`). A null value represents the
-automatic edition. A stale or inaccessible row rejects the entire batch.
-Changes leave preparation revisions, PDFs and reading positions intact.
+A successfully displayed page records the local date once per piece.
+Details also offers manual mark and undo. Use
+`PUT /api/pieces/{pieceID}/practices/{YYYY-MM-DD}` to mark and `DELETE`
+on the same path to undo. The owner-only API accepts dates within one day
+of UTC today. A new day returns 201 and a repeat returns 200.
+The summary includes the practice count, recent dates and last page when known.
 
 ## Library export
 
@@ -217,7 +218,7 @@ learner. This endpoint does not add a frontend control.
 The archive contains `library.json` (schema version 1), `pieces.csv`, and the
 current PDF for each piece that has one. Both metadata files include every
 status, favorites, aliases, notes, source and listening URLs, timestamps, PDF
-metadata, and the actual saved reader state. JSON represents missing PDFs and
+metadata, practice dates, and the actual saved reader state. JSON represents missing PDFs and
 unsaved reader state as `null`; corresponding CSV fields are empty. No reader
 defaults are invented. Drafts, sets, credentials, sessions, storage keys, and
 internal download URLs are excluded.

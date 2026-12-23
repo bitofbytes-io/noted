@@ -1,115 +1,38 @@
-# Noted Binder Design Tokens
+# Recital design tokens
 
-Moonrise library and binder controls
+## Type and color
 
-## Color
+Use self-hosted Archivo Variable at normal width and weights 400–900.
+Use system fallback glyphs for ♯ and ♭. Keep search text at least 16px.
 
-| Token | Value | Use |
-| --- | --- | --- |
-| `--paper` | `#FBF8EF` | Library background |
-| `--paper-raised` | `#FCFAF4` | Modal surface |
-| `--ink` | `#182E2D` | Primary type and icons |
-| `--ink-muted` | `#6E6759` | Composer and secondary metadata |
-| `--ink-faint` | `#948C7C` | Placeholders and tertiary metadata |
-| `--line` | `#DDD6C6` | Row and section hairlines |
-| `--line-strong` | `#B9B09E` | Inputs, PDF marks, modal border |
-| `--green` | `#134849` | Primary action and selected reader mode |
-| `--green-dark` | `#163B2D` | Hover and pressed action |
-| `--green-soft` | `#E7EDE6` | Selected or hovered library row |
-| `--danger` | `#A63A2E` | Destructive action and errors |
-| `--danger-soft` | `#F5E4E0` | Error surface |
-| `--focus-ring` | `rgba(30, 77, 59, 0.25)` | Focus outline |
-
-The library uses champagne gold (`--gilt`, `#FADD99`) against the selected
-selected cover cloth's darkened `--sky` color. The cloth, foil and scene palettes live in
-`web/src/app/core/appearance.ts`. Reader chrome stays neutral near-black.
-
-## Typography
-
-Controls and metadata use the following stack.
-
-```css
-'Inter Variable', Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif
-```
-
-Inter is self-hosted through the `@fontsource-variable/inter` package and
-imported once in `web/src/styles.scss`. No font is fetched from a third-party
-CDN. The variable font is what makes the 550 and 600 weights render exactly.
-
-| Role | Specification |
+| Use | Value |
 | --- | --- |
-| Library title | Newsreader, `clamp(36px, 4.3vw, 48px)`, weight 450, line-height 1 |
-| Page heading (Prepare) | `clamp(30px, 4vw, 40px)`, weight 600 |
-| Section heading | `22–26px`, weight 600 |
-| List title | `19px`, weight 600, line-height 1.25 |
-| Body | `15px`, weight 400, line-height 1.6 |
-| Metadata and field labels | `13px`, weight 500–600, sentence case |
+| Paper and ink | `#fff` and `#111` |
+| Secondary text | `#505050` |
+| Search field and placeholder | `#f0f0ee` and `#5c5c5c` |
+| Poster, ready arcs and selected underlines | `#d4290c` |
+| Red text on white | `#b3210a` |
+| Empty arcs and quiet dividers | `#dfdfdb` |
+| Keyboard focus | 3px `#1b4fd8` outline with 2px offset |
+| Poster heading | `clamp(36px, 3.5vw, 50px)` at 800 |
+| Section and composer headings | 21px at 800 |
+| Piece and supporting text | 19px at 600 and 15px at 500 |
 
-The `--book` family uses self-hosted Newsreader Variable in regular and italic
-with Georgia and serif fallbacks. Display titles use tight tracking. The stand
-label and composer stamps use small tracked capitals. Long titles wrap and
-clamp on covers, with full titles available in list view and piece details.
-Counters use tabular numerals.
+## Layout
 
-## Space and shape
-
-| Token | Value |
-| --- | --- |
-| `--space-1` | `4px` |
-| `--space-3` | `12px` |
-| `--space-5` | `24px` |
-| `--page-max-wide` | `1100px` |
-| `--page-pad` | `clamp(20px, 5vw, 48px)` |
-| `--tap-min` | `44px` |
-
-- The library content spans up to 1140px. A shelf has two to five columns.
-- Reserve rounded pills for stand actions, view selectors and primary commands.
-- Bindings have a cloth texture, foil rules, a spine and a paper-edge shadow.
-- Dialogs use `--paper-raised` and a `--line-strong` border.
-
-## Interaction
-
-- Controls transition in 150ms. The panorama fades over 650ms.
-- Reader chrome reveal/hide uses `250ms ease`.
-- `prefers-reduced-motion` removes movement while retaining immediate state
-  changes and all position feedback.
-- Focus uses a 3px `--focus-ring` with 2px offset.
-- Pointer and keyboard interactions must expose the same commands.
-
-## Component recipes
-
-### Search
-
-Transparent background, search icon, 17px input text, and one
-`--line-strong` bottom rule. The filter sits beside it on wide layouts and
-below it on phones.
-
-### Piece row
-
-At least 112px high on large screens, with a miniature binding, page count,
-title, composer, and 44px favorite and edit icon buttons
-in `--ink-muted` that turn `--green` on hover. A labeled Listen link appears
-only when a listening URL exists. Rows use `--line`; hover/focus uses
-`--green-soft`. Unfinished drafts use the same row with a dashed mark and a
-Resume button.
-
-### Buttons
-
-Shared recipes live in `web/src/styles.scss` and are used by every screen:
-
-| Class | Recipe |
-| --- | --- |
-| `.btn-primary` | Green fill, white label, 48px, pill radius, `--green-dark` hover |
-| `.btn-secondary` | Transparent, 1px `--ink` border, square, `--green-soft` hover |
-| `.btn-quiet` | Transparent, no border, `--ink-muted` text; `.accent` for green, `.danger` for red |
-| `.icon-button` | 44px square, icon only, requires `aria-label` |
-
-The masthead Add piece control uses a gold outline on the cover color.
-
-### Fields
-
-`.field` wraps a 13px/600 sentence-case label above a square input on
-`--paper-raised` with a `--line-strong` border that turns `--green` on focus.
+- Use square corners and 44px minimum tap targets. The draggable index uses
+  approximately 40×34px targets. Hide it when fewer than 22px per letter fit.
+- Give the library a `100dvh` shell. Keep search and Add visible. Respect
+  safe-area insets and apply hover styles only when hover is available.
+- The fixed poster is `clamp(330px, 31vw, 430px)` wide. At 900px and below
+  show the expandable bar. Hide the fixed poster footer at 720px height or less.
+- Use three columns above 840px of list space, two above 560px and one
+  otherwise. Share a row between short groups when space permits.
+- Fit three to five recent tiles at 132px minimum. At widths of 700px or
+  less show up to six in a horizontally scrollable strip.
+- Paint canvases at their displayed size times the device pixel ratio.
+  Decorative artwork and rings are hidden from assistive technology.
+  Give each score its readiness in the accessible name.
 
 ### Reader
 

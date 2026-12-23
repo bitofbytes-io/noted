@@ -1,40 +1,30 @@
 @use '@fontsource-variable/archivo';
 @use '@fontsource-variable/inter';
-@use '@fontsource-variable/newsreader';
-@use '@fontsource-variable/newsreader/wght-italic.css';
 
 :root {
-  --book: 'Newsreader Variable', Georgia, serif;
-  --paper: #fbf8ef;
-  --paper-raised: #fcfaf4;
-  --ink: #182e2d;
-  --ink-muted: #6e6759;
-  --ink-faint: #948c7c;
-  --line: #ddd6c6;
-  --line-strong: #b9b09e;
-  --green: #134849;
-  --green-dark: #163b2d;
-  --green-soft: #e7ede6;
-  --danger: #a63a2e;
-  --danger-soft: #f5e4e0;
-  --focus-ring: rgba(30, 77, 59, 0.25);
+  --paper: #fff;
+  --paper-raised: #fff;
+  --ink: #111;
+  --ink-muted: #505050;
+  --ink-faint: #5c5c5c;
+  --line: #dfdfdb;
+  --line-strong: #949494;
+  --red: #d4290c;
+  --red-text: #b3210a;
+  --subtle: #f0f0ee;
+  --danger: var(--red-text);
+  --danger-soft: #ffefeb;
+  --focus-ring: #1b4fd8;
   --space-1: 4px;
   --space-3: 12px;
   --space-5: 24px;
   --page-max-wide: 1100px;
   --page-pad: clamp(20px, 5vw, 48px);
   --tap-min: 44px;
-  --text-meta: 13px;
+  --text-meta: 15px;
   color-scheme: light;
-  font-family:
-    'Inter Variable',
-    Inter,
-    ui-sans-serif,
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    sans-serif;
-  font-size: 15px;
+  font-family: 'Archivo Variable', 'Arial Unicode MS', 'Apple Symbols', sans-serif;
+  font-size: 16px;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
 }
@@ -82,8 +72,8 @@ h1,
 h2,
 h3 {
   margin: 0;
-  font-weight: 600;
-  line-height: 1.2;
+  font-weight: 800;
+  line-height: 1.1;
   letter-spacing: 0;
 }
 
@@ -116,12 +106,14 @@ h3 {
 
 .wordmark {
   color: var(--ink);
-  font: 520 34px/1 var(--book);
+  font-size: 34px;
+  line-height: 1;
+  font-weight: 800;
   letter-spacing: -0.055em;
   text-decoration: none;
 }
 
-/* Buttons. One primary pill; everything else is square and quiet. */
+/* Buttons. Shared actions. */
 
 .btn-primary,
 .btn-secondary,
@@ -159,24 +151,27 @@ h3 {
 .btn-primary {
   min-height: 48px;
   padding: 0 22px;
-  border-color: var(--green);
-  border-radius: 999px;
-  background: var(--green);
+  border-color: var(--ink);
+  background: var(--ink);
   color: white;
   font-weight: 600;
 }
 
-.btn-primary:hover:not(:disabled) {
-  border-color: var(--green-dark);
-  background: var(--green-dark);
+@media (hover: hover) {
+  .btn-primary:hover:not(:disabled) {
+    border-color: var(--red-text);
+    background: var(--red-text);
+  }
 }
 
 .btn-secondary {
   border-color: var(--ink);
 }
 
-.btn-secondary:hover:not(:disabled) {
-  background: var(--green-soft);
+@media (hover: hover) {
+  .btn-secondary:hover:not(:disabled) {
+    background: var(--subtle);
+  }
 }
 
 .btn-secondary.danger {
@@ -184,8 +179,10 @@ h3 {
   color: var(--danger);
 }
 
-.btn-secondary.danger:hover:not(:disabled) {
-  background: var(--danger-soft);
+@media (hover: hover) {
+  .btn-secondary.danger:hover:not(:disabled) {
+    background: var(--danger-soft);
+  }
 }
 
 .btn-quiet {
@@ -193,27 +190,33 @@ h3 {
   color: var(--ink-muted);
 }
 
-.btn-quiet:hover:not(:disabled) {
-  color: var(--ink);
-  background: var(--green-soft);
+@media (hover: hover) {
+  .btn-quiet:hover:not(:disabled) {
+    color: var(--ink);
+    background: var(--subtle);
+  }
 }
 
 .btn-quiet.accent {
-  color: var(--green);
+  color: var(--red-text);
   font-weight: 600;
 }
 
-.btn-quiet.accent:hover:not(:disabled) {
-  color: var(--green-dark);
+@media (hover: hover) {
+  .btn-quiet.accent:hover:not(:disabled) {
+    color: var(--red-text);
+  }
 }
 
 .btn-quiet.danger {
   color: var(--danger);
 }
 
-.btn-quiet.danger:hover:not(:disabled) {
-  color: var(--danger);
-  background: var(--danger-soft);
+@media (hover: hover) {
+  .btn-quiet.danger:hover:not(:disabled) {
+    color: var(--danger);
+    background: var(--danger-soft);
+  }
 }
 
 .icon-button {
@@ -221,8 +224,10 @@ h3 {
   padding: 0;
 }
 
-.icon-button:hover:not(:disabled) {
-  color: var(--green);
+@media (hover: hover) {
+  .icon-button:hover:not(:disabled) {
+    color: var(--red-text);
+  }
 }
 
 .btn-primary svg,
@@ -239,6 +244,19 @@ h3 {
   height: 20px;
 }
 
+a:not([class]),
+.account a {
+  color: var(--red-text);
+  text-underline-offset: 3px;
+}
+@media (max-width: 480px) {
+  .wordmark {
+    font-size: 28px;
+  }
+  .masthead .btn-secondary {
+    padding-inline: 10px;
+  }
+}
 /* Form fields. */
 
 .field {
@@ -271,9 +289,7 @@ h3 {
 .field textarea:focus-visible,
 .field select:focus-visible,
 .text-input:focus-visible {
-  outline: 0;
-  border-color: var(--green);
-  box-shadow: 0 0 0 3px var(--focus-ring);
+  border-color: var(--ink);
 }
 
 .field textarea {
@@ -311,11 +327,11 @@ input[type='checkbox'] {
   width: 20px;
   height: 20px;
   margin: 0;
-  accent-color: var(--green);
+  accent-color: var(--red-text);
 }
 
 input[type='range'] {
-  accent-color: var(--green);
+  accent-color: var(--red-text);
 }
 
 /* Inline notices. */
@@ -343,8 +359,8 @@ input[type='range'] {
 }
 
 .notice.progress {
-  border-left-color: var(--green);
-  background: var(--green-soft);
+  border-left-color: var(--red-text);
+  background: var(--subtle);
 }
 
 .notice.progress > span:first-child {
@@ -359,15 +375,17 @@ input[type='range'] {
 }
 
 .notice .btn-quiet {
-  min-height: 36px;
+  min-height: var(--tap-min);
   padding: 0 10px;
   color: var(--ink);
   font-weight: 600;
 }
 
-.notice .btn-quiet:hover:not(:disabled) {
-  background: rgb(255 255 255 / 55%);
-  color: var(--ink);
+@media (hover: hover) {
+  .notice .btn-quiet:hover:not(:disabled) {
+    background: rgb(255 255 255 / 55%);
+    color: var(--ink);
+  }
 }
 
 p.notice {

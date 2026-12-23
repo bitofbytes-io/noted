@@ -1,9 +1,9 @@
-# Moonrise app icons
+# Recital app icons
 
-The icon source is `web/public/moonrise/emblem.svg`, the same gold book and
-star used in the masthead and sign-in view. The generator places it on an opaque
-midnight teal square (`#03252c`). The mark fills more of the square at tab
-sizes. Home Screen artwork leaves room for the operating system's corner mask.
+The five quarter rings in `web/public/recital.svg` echo the library readiness
+indicator. Three white and two black arcs sit on an opaque `#d4290c` square.
+The v5 assets use a tighter crop for tabs and leave room for the Home Screen
+mask. Sign-in uses the same generated SVG as browser tabs.
 
 ## Regenerate
 

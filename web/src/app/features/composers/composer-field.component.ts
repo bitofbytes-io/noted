@@ -98,9 +98,14 @@ import { fold } from '../../core/search';
       background: transparent;
       overflow-wrap: anywhere;
     }
-    button[aria-selected='true'],
-    button:hover {
-      background: var(--green-soft);
+    button[aria-selected='true'] {
+      background: var(--subtle);
+      box-shadow: inset 3px 0 var(--red);
+    }
+    @media (hover: hover) {
+      button:hover {
+        background: var(--subtle);
+      }
     }
     small {
       color: var(--ink-muted);
