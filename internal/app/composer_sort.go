@@ -26,12 +26,33 @@ var composerSuffixes = []string{"jr", "sr", "ii", "iii", "iv"}
 // composerSurname is the same function; both are tested against
 // testdata/composer-surname-vectors.json.
 func composerSurname(composer string) string {
+	surname, _ := parseComposerName(composer, false)
+	return surname
+}
+
+// composerSortKey files the first named composer surname-first without changing
+// their display name. A shared filing key is never evidence of shared identity.
+func composerSortKey(composer string) string {
+	surname, given := parseComposerName(composer, true)
+	return foldSearch(surname + " " + strings.Join(given, " "))
+}
+
+// The web surname rule trims before splitting. Stored version 1 keys trim
+// afterward, so a leading aside followed by " and " leaves an empty first name.
+func parseComposerName(composer string, forSortKey bool) (surname string, given []string) {
 	name := composerAsides.ReplaceAllString(composer, " ")
-	name = composerJoins.Split(strings.TrimSpace(name), 2)[0]
+	if !forSortKey {
+		name = strings.TrimSpace(name)
+	}
+	name = composerJoins.Split(name, 2)[0]
+	if forSortKey {
+		name = strings.TrimSpace(name)
+	}
 	if head, tail, found := strings.Cut(name, ","); found && !isComposerSuffix(tail) {
-		// "Bach, Johann Sebastian": the surname comes first.
-		if words := strings.Fields(head); len(words) > 0 {
-			return strings.Join(words, " ")
+		// "Bach, Johann Sebastian". Only the surname rule falls back to
+		// the last word when the part before the comma is empty.
+		if words := strings.Fields(head); len(words) > 0 || forSortKey {
+			return strings.Join(words, " "), strings.Fields(tail)
 		}
 	} else if found {
 		// "Harry Connick, Jr."
@@ -42,9 +63,10 @@ func composerSurname(composer string) string {
 		words = words[:len(words)-1]
 	}
 	if len(words) == 0 {
-		return ""
+		return "", nil
 	}
-	return strings.Trim(words[len(words)-1], ".,")
+	last := len(words) - 1
+	return strings.Trim(words[last], ".,"), words[:last]
 }
 
 func isComposerSuffix(word string) bool {
@@ -72,23 +94,4 @@ func sortByComposer[T any](pieces []T, composerOf func(T) string) {
 		}
 		return collator.CompareString(strings.TrimSpace(aComposer), strings.TrimSpace(bComposer))
 	})
-}
-
-// composerSortKey files the first named composer surname-first without changing
-// their display name. A shared filing key is never evidence of shared identity.
-func composerSortKey(composer string) string {
-	name := strings.TrimSpace(composerJoins.Split(composerAsides.ReplaceAllString(composer, " "), 2)[0])
-	if head, tail, found := strings.Cut(name, ","); found && !isComposerSuffix(tail) {
-		return foldSearch(head + " " + tail)
-	} else if found {
-		name = head
-	}
-	words := strings.Fields(name)
-	for len(words) > 1 && isComposerSuffix(words[len(words)-1]) {
-		words = words[:len(words)-1]
-	}
-	if len(words) == 0 {
-		return ""
-	}
-	return foldSearch(composerSurname(name) + " " + strings.Join(words[:len(words)-1], " "))
 }

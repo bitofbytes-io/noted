@@ -28,6 +28,22 @@ func TestComposerSurnameVectors(t *testing.T) {
 	}
 }
 
+func TestComposerNameParsing(t *testing.T) {
+	for _, tt := range []struct{ composer, surname, key string }{
+		{"Harry Connick Jr., III (arr. Smith) & Co.", "Connick", "connick harry"},
+		{"Vaughan   Williams, Ralph [attrib.] / Holst", "Vaughan Williams", "vaughan williams ralph"},
+		{", Johann Sebastian Bach", "Bach", "johann sebastian bach"},
+		{"(anon.) and Bach", "Bach", ""},
+	} {
+		if got := composerSurname(tt.composer); got != tt.surname {
+			t.Errorf("composerSurname(%q) = %q, want %q", tt.composer, got, tt.surname)
+		}
+		if got := composerSortKey(tt.composer); got != tt.key {
+			t.Errorf("composerSortKey(%q) = %q, want %q", tt.composer, got, tt.key)
+		}
+	}
+}
+
 func TestSortByComposer(t *testing.T) {
 	// Already in title order, as ListPieces reads them.
 	pieces := []Piece{
