@@ -21,7 +21,7 @@ Moonrise library and binder controls
 | `--focus-ring` | `rgba(30, 77, 59, 0.25)` | Focus outline |
 
 The library uses champagne gold (`--gilt`, `#FADD99`) against the selected
-scene's dark `--sky` color. The cloth, foil and scene palettes live in
+selected cover cloth's darkened `--sky` color. The cloth, foil and scene palettes live in
 `web/src/app/core/appearance.ts`. Reader chrome stays neutral near-black.
 
 ## Typography
@@ -104,7 +104,7 @@ Shared recipes live in `web/src/styles.scss` and are used by every screen:
 | `.btn-quiet` | Transparent, no border, `--ink-muted` text; `.accent` for green, `.danger` for red |
 | `.icon-button` | 44px square, icon only, requires `aria-label` |
 
-The masthead Add piece control uses a gold outline on the scene color.
+The masthead Add piece control uses a gold outline on the cover color.
 
 ### Fields
 

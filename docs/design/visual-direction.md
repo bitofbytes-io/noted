@@ -4,7 +4,7 @@
 
 The approved Moonrise design gives the library the character of a collection
 of bound scores. Newsreader sets titles and credits. Inter carries the controls.
-The selected piece sets the masthead color and the panoramic artwork above the
+The selected piece sets the masthead color and displays its own cover illustration above the
 ivory shelf. The reader keeps its dark surround and unobstructed score.
 
 ## Library
@@ -13,17 +13,15 @@ ivory shelf. The reader keeps its dark surround and unobstructed score.
   stand. The title and the Open score button lead directly to the reader.
 - Shelf and list use the same search, filters, ordering, favorites, listening
   links, status and detail actions. Search makes room for the matches by
-  hiding the stand. Selecting artwork in search opens its studio.
-- Every piece has an automatic edition. The app uses the title, aliases,
+  hiding the stand. Selecting artwork never opens a separate editing page.
+- Every piece has an automatic cover. The app uses the title, aliases,
   catalogue number, composer and piece ID, with no need to inspect the PDF.
   The original Moonrise illustrations and panoramas ship in
-  `web/public/moonrise`. The five landscapes can recur across pieces.
-- Cover studio previews the actual shelf binding. Generate changes its cloth,
-  illustration, layout and foil while retaining the scene. Scenes can put the
-  same panorama on the cover. Cover and scene can be restored separately.
-- A confirmed library shuffle or restore spans all statuses. Undo and redo
-  cover the last 30 edits in the current library visit. Motion and shelf/list
-  preferences stay on the device. Reduced motion always takes precedence.
+  `web/public/moonrise`. Bundled illustrations and panoramas can recur across pieces.
+- Edit piece includes the actual cover preview. Generate and Restore original
+  affect only that piece when Save changes is selected; Cancel discards cover edits.
+  There is no separate scene picker; the stand always uses the cover illustration.
+  Existing saved appearances remain valid. Shelf/list preferences stay on the device.
 - Add piece and unfinished drafts still lead to Prepare. Edit details retains
   the PDF download and page preparation actions.
 
