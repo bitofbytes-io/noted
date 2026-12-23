@@ -1,4 +1,4 @@
-import { of, Subject } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { Piece } from '../../core/models';
 import { libraryFixture, TestPiece, testPiece } from './library-testing';
@@ -94,4 +94,17 @@ describe('LibraryComponent status and filter', () => {
     expect(undoPractice.mock.calls).toEqual(recordPractice.mock.calls);
     expect(root.querySelector('.art')?.textContent).toContain('Stroke 0');
   });
+});
+
+it('keeps a failed mark available for retry and displays the error on the sheet', async () => {
+  const recordPractice = vi.fn().mockReturnValue(throwError(() => new Error('offline')));
+  const { details, action, root } = await libraryFixture({
+    rows: [testPiece({ id: 'test', title: 'Etude' })],
+    api: { recordPractice },
+  });
+  await details();
+  await action('I practiced');
+  expect(root.querySelector('.actions [role="alert"]')?.textContent).toContain('Offline.');
+  expect(root.querySelector('.art')?.textContent).toContain('Stroke 0');
+  expect(root.querySelector('.actions')?.textContent).toContain('I practiced');
 });

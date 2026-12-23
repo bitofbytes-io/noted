@@ -185,7 +185,10 @@ export class RewardComponent {
       raf = requestAnimationFrame(() => {
         const button = matching('poster');
         if (!button) return;
-        button.scrollIntoView({ block: 'nearest' });
+        // Reveal the heading too when the complete compact poster fits.
+        const panel = button.closest('aside');
+        const target = narrow && panel && panel.clientHeight <= bounds.height ? panel : button;
+        target.scrollIntoView({ block: 'nearest' });
         animate(
           button,
           [
