@@ -72,26 +72,32 @@ describe('Moonrise', () => {
     expect(saveAppearances).not.toHaveBeenCalled();
   });
 
-  it('generates, restores, undoes and redoes only the selected cover', async () => {
-    const { action, artwork, click, root, saveAppearances } = await setup();
-    await click('.actions button:last-child');
-    expect(root.querySelector('nav[aria-label="Library views"]')).toBeNull();
-    expect(root.querySelector('.scenes, .bulk, .colors, .prints')).toBeNull();
-    expect(root.querySelector('app-studio h1')?.textContent).toContain('Edit cover');
-    await click('app-studio .btn-primary');
-    const generated = saveAppearances.mock.calls[0][0];
-    expect(generated).toEqual([{ pieceId: moon.id, before: null, after: generated[0].after }]);
-    expect(artwork()).toBe(illustration(generated[0].after!));
-    expect(root.querySelector('.proof img')?.getAttribute('src')).toBe(artwork());
-    await action('Undo last change');
-    expect(artwork()).toBe(illustration(original(moon)));
-    await action('Redo last change');
-    expect(artwork()).toBe(illustration(generated[0].after!));
-    await click('app-studio .actions button:nth-child(2)');
-    expect(saveAppearances.mock.calls.at(-1)?.[0]).toEqual([
-      { pieceId: moon.id, before: generated[0].after, after: null },
-    ]);
-    expect(artwork()).toBe(illustration(original(moon)));
+  it('keeps the library visible and drafts the selected cover only inside Edit details', async () => {
+    const { root, click, artwork, saveAppearances, api } = await setup();
+    expect(
+      root.querySelector(
+        'main nav[aria-label="Library views"], main app-studio, main .cover-editor',
+      ),
+    ).toBeNull();
+    expect(root.querySelector('.library-head')).not.toBeNull();
+    expect(root.querySelector('.stand .actions')?.textContent).not.toContain('Edit cover');
+    await click('.piece-row [aria-label="Edit details"]');
+    expect(root.querySelector('dialog .cover-editor img')?.getAttribute('src')).toBe(artwork());
+    await click('dialog .cover-actions .btn-secondary');
+    const generated = root.querySelector('dialog .cover-editor img')?.getAttribute('src');
+    expect(generated).not.toBe(artwork());
+    expect(saveAppearances).not.toHaveBeenCalled();
+    await click('dialog .editor-actions .btn-secondary');
+    expect(saveAppearances).not.toHaveBeenCalled();
+    await click('.piece-row [aria-label="Edit details"]');
+    expect(root.querySelector('dialog .cover-editor img')?.getAttribute('src')).toBe(artwork());
+    await click('dialog .cover-actions .btn-secondary');
+    await click('dialog button[type="submit"]');
+    expect(api.updatePiece).not.toHaveBeenCalled();
+    const change = saveAppearances.mock.calls[0][0][0];
+    expect(change.pieceId).toBe(moon.id);
+    expect(change.before).toBeNull();
+    expect(change.after?.scene).toBe(original(moon).scene);
   });
 
   it('selects the exact stored or automatic artwork when previewing a score', async () => {
@@ -121,16 +127,61 @@ describe('Moonrise', () => {
     expect(saveAppearances).not.toHaveBeenCalled();
   });
 
-  it('rolls back the proof and leaves history untouched if a save fails', async () => {
+  it('restores the original cover while preserving a saved scene field', async () => {
+    const custom = { ...original(moon), cloth: 'amethyst' as const, scene: 'paris' as const };
+    const saved = { ...moon, appearance: custom };
+    const saveAppearances = vi.fn((_changes: AppearanceChange[]) => of<void>(undefined));
+    const { root, render, api } = await libraryFixture({
+      rows: [saved],
+      api: { saveAppearances, pieceSummaries: vi.fn(() => of([saved])) },
+    });
+    const click = async (selector: string) => {
+      root.querySelector<HTMLButtonElement>(selector)!.click();
+      await render();
+    };
+    await click('.piece-row [aria-label="Edit details"]');
+    await click('dialog .cover-actions .btn-quiet');
+    expect(saveAppearances).not.toHaveBeenCalled();
+    await click('dialog button[type="submit"]');
+    expect(api.updatePiece).not.toHaveBeenCalled();
+    expect(saveAppearances).toHaveBeenCalledWith([
+      { pieceId: moon.id, before: custom, after: { ...original(moon), scene: 'paris' } },
+    ]);
+  });
+
+  it('does not change the library preview on a failed cover save and keeps the draft retryable', async () => {
     const { click, artwork, root, saveAppearances } = await setup();
     saveAppearances.mockReturnValueOnce(throwError(() => new Error('Library changed')));
-    await click('.actions button:last-child');
-    await click('app-studio .btn-primary');
-    expect(root.querySelector('[role=alert]')?.textContent).toContain('Library changed');
+    await click('.piece-row [aria-label="Edit details"]');
+    await click('dialog .cover-actions .btn-secondary');
+    const draft = root.querySelector('dialog .cover-editor img')?.getAttribute('src');
+    await click('dialog button[type="submit"]');
+    expect(root.querySelector('dialog [role=alert]')?.textContent).toContain('Library changed');
     expect(artwork()).toBe(illustration(original(moon)));
-    expect(root.querySelector('.proof img')?.getAttribute('src')).toBe(artwork());
-    expect(root.querySelector<HTMLButtonElement>('[aria-label="Undo last change"]')?.disabled).toBe(
-      true,
+    expect(root.querySelector('dialog .cover-editor img')?.getAttribute('src')).toBe(draft);
+    await click('dialog button[type="submit"]');
+    expect(saveAppearances).toHaveBeenCalledTimes(2);
+    expect(saveAppearances.mock.calls[1]).toEqual(saveAppearances.mock.calls[0]);
+  });
+
+  it('does not repeat an already-saved details update when retrying a failed cover save', async () => {
+    const { click, root, api, render, saveAppearances } = await setup();
+    saveAppearances.mockReturnValueOnce(throwError(() => new Error('Cover request failed')));
+    await click('.piece-row [aria-label="Edit details"]');
+    const input = root.querySelector<HTMLInputElement>('dialog input[name="title"]')!;
+    input.value = 'Clair de lune revised';
+    input.dispatchEvent(new Event('input'));
+    await render();
+    await click('dialog .cover-actions .btn-secondary');
+    await click('dialog button[type="submit"]');
+    expect(root.querySelector('dialog [role=alert]')?.textContent).toContain(
+      'Details were saved, but cover artwork was not saved',
     );
+    expect(api.updatePiece).toHaveBeenCalledExactlyOnceWith(moon.id, {
+      title: 'Clair de lune revised',
+    });
+    await click('dialog button[type="submit"]');
+    expect(api.updatePiece).toHaveBeenCalledTimes(1);
+    expect(saveAppearances).toHaveBeenCalledTimes(2);
   });
 });

@@ -21,18 +21,9 @@
       </div>
     </div>
     <div class="actions">
-      @if (studio.panel() === 'library') {
-        <button class="gold" (click)="opened.emit(piece)">
-          <svg lucideBookOpen></svg>{{ piece.pdf ? 'Open score' : 'Add PDF' }}
-        </button>
-      } @else {
-        <button class="gold" (click)="studio.show('library')">
-          <svg lucideLibrary></svg>View library
-        </button>
-      }
-      @if (studio.panel() === 'library') {
-        <button (click)="studio.show('studio')"><svg lucideBrush></svg> Edit cover</button>
-      }
+      <button class="gold" (click)="opened.emit(piece)">
+        <svg lucideBookOpen></svg>{{ piece.pdf ? 'Open score' : 'Add PDF' }}
+      </button>
     </div>
   </div>
   @if (studio.sequence().length > 1) {

@@ -27,7 +27,9 @@
     </div>
   </header>
 
-  @if (!loading() && studio.active() && (!searching() || studio.panel() !== 'library')) {
+  @if (
+    !loading() && studio.active() && (!searching() || studio.selected() === studio.active().id)
+  ) {
     <app-stand (opened)="openPiece($event)" />
   } @else if (!loading() && !studio.all().length && !searching() && !error()) {
     <section class="welcome">
@@ -37,135 +39,128 @@
     </section>
   }
   <div class="paper">
-    @if (studio.panel() !== 'library' && studio.active()) {
-      <app-studio />
-    } @else {
-      @if (studio.failure()) {
-        <p class="notice" role="alert">{{ studio.failure() }}</p>
-      }
-      <section class="library-head" aria-labelledby="library-title">
-        <div class="section-title">
-          <h1 id="library-title">Library</h1>
-          <a class="btn-quiet" routerLink="/composers">Browse composers</a>
-          <div class="view">
-            <button
-              aria-label="Show shelf"
-              [attr.aria-pressed]="studio.shelf()"
-              (click)="studio.setShelf(true)"
-            >
-              <svg lucideLayoutGrid></svg>
-            </button>
-            <button
-              aria-label="Show list"
-              [attr.aria-pressed]="!studio.shelf()"
-              (click)="studio.setShelf(false)"
-            >
-              <svg lucideList></svg>
-            </button>
-          </div>
+    <section class="library-head" aria-labelledby="library-title">
+      <div class="section-title">
+        <h1 id="library-title">Library</h1>
+        <a class="btn-quiet" routerLink="/composers">Browse composers</a>
+        <div class="view">
+          <button
+            aria-label="Show shelf"
+            [attr.aria-pressed]="studio.shelf()"
+            (click)="studio.setShelf(true)"
+          >
+            <svg lucideLayoutGrid></svg>
+          </button>
+          <button
+            aria-label="Show list"
+            [attr.aria-pressed]="!studio.shelf()"
+            (click)="studio.setShelf(false)"
+          >
+            <svg lucideList></svg>
+          </button>
         </div>
-        <app-library-toolbar (opened)="openPiece($event)" />
-      </section>
+      </div>
+      <app-library-toolbar (opened)="openPiece($event)" />
+    </section>
 
-      @if (error()) {
-        <p class="notice" role="alert">{{ error() }}</p>
-      }
+    @if (error()) {
+      <p class="notice" role="alert">{{ error() }}</p>
+    }
 
-      <section class="results" aria-busy="{{ loading() }}">
-        <div class="results-count">
-          <p aria-live="polite">
-            @if (!loading()) {
-              {{ visible().length }} {{ visible().length === 1 ? 'piece' : 'pieces' }}
-              @if (searching()) {
-                matching “{{ query() }}”
-              }
+    <section class="results" aria-busy="{{ loading() }}">
+      <div class="results-count">
+        <p aria-live="polite">
+          @if (!loading()) {
+            {{ visible().length }} {{ visible().length === 1 ? 'piece' : 'pieces' }}
+            @if (searching()) {
+              matching “{{ query() }}”
             }
-          </p>
-          <app-choice-menu
-            class="sort-menu"
-            name="Sort"
-            menuLabel="Sort by"
-            [options]="librarySorts"
-            [value]="sort()"
-            (chosen)="chooseSort($event)"
-          />
-        </div>
+          }
+        </p>
+        <app-choice-menu
+          class="sort-menu"
+          name="Sort"
+          menuLabel="Sort by"
+          [options]="librarySorts"
+          [value]="sort()"
+          (chosen)="chooseSort($event)"
+        />
+      </div>
 
-        @if (!loading() && continued(); as piece) {
-          <section class="piece-list" aria-label="Continue playing">
+      @if (!loading() && continued(); as piece) {
+        <section class="piece-list" aria-label="Continue playing">
+          <app-library-list-item
+            [piece]="piece"
+            [continuing]="true"
+            (opened)="openPiece($event)"
+            (details)="openEdit($event)"
+          />
+        </section>
+      }
+
+      @if (drafts().length) {
+        <div class="piece-list" aria-label="Unfinished drafts">
+          @for (d of drafts(); track d.id) {
+            <article class="piece-row draft-row">
+              <div class="piece-mark" aria-hidden="true">
+                <svg lucideFileText aria-hidden="true"></svg>
+                <span class="tabular">{{ d.manifest.pages.length || '—' }}</span>
+              </div>
+              <div class="piece-copy">
+                <h2>{{ d.metadata.title || 'Untitled score' }}</h2>
+                <p>
+                  Draft, {{ d.manifest.pages.length }}
+                  {{ d.manifest.pages.length === 1 ? 'page' : 'pages' }} prepared
+                </p>
+              </div>
+              <div class="row-actions">
+                <button class="btn-secondary" type="button" (click)="resumeImport(d.id)">
+                  Resume
+                </button>
+              </div>
+            </article>
+          }
+        </div>
+      }
+
+      @if (loading()) {
+        <div class="empty-state">
+          <p>Opening the binder…</p>
+        </div>
+      } @else if (!visible().length) {
+        @if (searching() || filter() !== 'current' || onlyShelved()) {
+          <div class="empty-state">
+            <svg lucideFileText aria-hidden="true"></svg>
+            @if (searching() || filter() !== 'current') {
+              <h2>No matching pieces</h2>
+              <p>Try another search or choose another filter.</p>
+            } @else if (onlyShelved()) {
+              <h2>Nothing in Learning or Playing</h2>
+              <p>Your pieces are shelved. Choose Shelved or All to see them.</p>
+            }
+          </div>
+        }
+      } @else {
+        <div class="piece-list" [class.shelf]="studio.shelf()">
+          @for (piece of listed(); track piece.id) {
             <app-library-list-item
               [piece]="piece"
-              [continuing]="true"
+              [shelf]="studio.shelf()"
               (opened)="openPiece($event)"
               (details)="openEdit($event)"
             />
-          </section>
-        }
-
-        @if (drafts().length) {
-          <div class="piece-list" aria-label="Unfinished drafts">
-            @for (d of drafts(); track d.id) {
-              <article class="piece-row draft-row">
-                <div class="piece-mark" aria-hidden="true">
-                  <svg lucideFileText aria-hidden="true"></svg>
-                  <span class="tabular">{{ d.manifest.pages.length || '—' }}</span>
-                </div>
-                <div class="piece-copy">
-                  <h2>{{ d.metadata.title || 'Untitled score' }}</h2>
-                  <p>
-                    Draft, {{ d.manifest.pages.length }}
-                    {{ d.manifest.pages.length === 1 ? 'page' : 'pages' }} prepared
-                  </p>
-                </div>
-                <div class="row-actions">
-                  <button class="btn-secondary" type="button" (click)="resumeImport(d.id)">
-                    Resume
-                  </button>
-                </div>
-              </article>
-            }
-          </div>
-        }
-
-        @if (loading()) {
-          <div class="empty-state">
-            <p>Opening the binder…</p>
-          </div>
-        } @else if (!visible().length) {
-          @if (searching() || filter() !== 'current' || onlyShelved()) {
-            <div class="empty-state">
-              <svg lucideFileText aria-hidden="true"></svg>
-              @if (searching() || filter() !== 'current') {
-                <h2>No matching pieces</h2>
-                <p>Try another search or choose another filter.</p>
-              } @else if (onlyShelved()) {
-                <h2>Nothing in Learning or Playing</h2>
-                <p>Your pieces are shelved. Choose Shelved or All to see them.</p>
-              }
-            </div>
           }
-        } @else {
-          <div class="piece-list" [class.shelf]="studio.shelf()">
-            @for (piece of listed(); track piece.id) {
-              <app-library-list-item
-                [piece]="piece"
-                [shelf]="studio.shelf()"
-                (opened)="openPiece($event)"
-                (details)="openEdit($event)"
-              />
-            }
-          </div>
-        }
-        <app-search-suggestions
-          [query]="query()"
-          [filter]="filter()"
-          [owner]="session()?.user?.id || ''"
-          [enabled]="!loading() && !signingOut() && !!session()?.authenticated"
-          [exact]="visible()"
-          (openPiece)="openPiece($event)"
-        />
-      </section>
-    }
+        </div>
+      }
+      <app-search-suggestions
+        [query]="query()"
+        [filter]="filter()"
+        [owner]="session()?.user?.id || ''"
+        [enabled]="!loading() && !signingOut() && !!session()?.authenticated"
+        [exact]="visible()"
+        (openPiece)="openPiece($event)"
+      />
+    </section>
   </div>
 </main>
 
@@ -272,6 +267,28 @@
       </label>
     </div>
 
+    @if (coverPreview(); as cover) {
+      <section class="cover-editor" aria-label="Cover artwork">
+        <app-cover [piece]="cover" />
+        <div>
+          <h3>Cover artwork</h3>
+          <p>The library uses this artwork for the score.</p>
+          <div class="cover-actions">
+            <button
+              type="button"
+              class="btn-secondary"
+              [disabled]="saving()"
+              (click)="generateCover()"
+            >
+              Generate cover
+            </button>
+            <button type="button" class="btn-quiet" [disabled]="saving()" (click)="restoreCover()">
+              Restore original
+            </button>
+          </div>
+        </div>
+      </section>
+    }
     @if (editing) {
       <div class="pdf-actions">
         @if (!tooLongToPrepare(editing)) {

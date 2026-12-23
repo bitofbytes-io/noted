@@ -13,13 +13,13 @@ ivory shelf. The reader keeps its dark surround and unobstructed score.
   stand. The title and the Open score button lead directly to the reader.
 - Shelf and list use the same search, filters, ordering, favorites, listening
   links, status and detail actions. Search makes room for the matches by
-  hiding the stand. Selecting artwork in search opens its studio.
+  hiding the stand. Selecting artwork never opens a separate editing page.
 - Every piece has an automatic cover. The app uses the title, aliases,
   catalogue number, composer and piece ID, with no need to inspect the PDF.
   The original Moonrise illustrations and panoramas ship in
   `web/public/moonrise`. Bundled illustrations and panoramas can recur across pieces.
-- Edit cover previews the actual shelf binding. Generate and Restore original
-  affect only the selected piece; Undo and Redo reverse recent cover changes.
+- Edit piece includes the actual cover preview. Generate and Restore original
+  affect only that piece when Save changes is selected; Cancel discards cover edits.
   There is no separate scene picker; the stand always uses the cover illustration.
   Existing saved appearances remain valid. Shelf/list preferences stay on the device.
 - Add piece and unfinished drafts still lead to Prepare. Edit details retains

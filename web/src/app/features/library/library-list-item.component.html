@@ -11,7 +11,9 @@
   <button
     type="button"
     class="preview"
-    [attr.aria-pressed]="!store.searching() && studio.active()?.id === piece().id"
+    [attr.aria-pressed]="
+      studio.active()?.id === piece().id && (!store.searching() || studio.selected() === piece().id)
+    "
     [attr.aria-label]="'Preview cover of ' + piece().title"
     title="Preview on the stand"
     (click)="$event.stopPropagation(); studio.preview(piece())"

@@ -458,3 +458,32 @@ app-stand {
   font-size: 17px;
   margin: 12px 0 22px;
 }
+
+.cover-editor {
+  display: grid;
+  grid-template-columns: minmax(72px, 112px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+  padding: 16px 0;
+  border-block: 1px solid var(--line);
+}
+.cover-editor app-cover {
+  width: 100%;
+}
+.cover-editor h3 {
+  margin: 0 0 5px;
+  font-size: 14px;
+}
+.cover-editor p {
+  margin: 0 0 8px;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.cover-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.cover-actions button {
+  min-height: 44px;
+}

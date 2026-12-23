@@ -12,7 +12,9 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { StudioStore } from './moonrise/studio.store';
 import { StandComponent } from './moonrise/stand.component';
-import { StudioComponent } from './moonrise/studio.component';
+import { CoverComponent } from './moonrise/cover.component';
+import { edition, generate, original, sameEdition } from './moonrise/edition';
+import { Appearance } from '../../core/appearance';
 import {
   LucideLayoutGrid,
   LucideList,
@@ -44,7 +46,7 @@ import { LibraryAccountComponent } from './library-account.component';
 import { LibraryListItemComponent } from './library-list-item.component';
 import { LibraryToolbarComponent } from './library-toolbar.component';
 import { LibraryStore } from './library.store';
-import { listeningUrlError } from './library.utils';
+import { listeningUrlError, summaryOf } from './library.utils';
 
 /** The details form always carries a status and aliases, unlike an import draft's metadata. */
 type PieceForm = Required<PieceInput>;
@@ -53,7 +55,7 @@ type PieceForm = Required<PieceInput>;
   selector: 'app-library',
   imports: [
     StandComponent,
-    StudioComponent,
+    CoverComponent,
     LucideLayoutGrid,
     LucideList,
     RouterLink,
@@ -107,6 +109,8 @@ export class LibraryComponent {
   /** The whole piece in the details form, with its notes and source. */
   protected editing: Piece | null = null;
   protected form: PieceForm = pieceForm();
+  private coverBefore: Appearance | null = null;
+  private coverDraft: Appearance | null = null;
   /** Ignores a details read that finishes after another row's details were asked for. */
   private editRequest = 0;
 
@@ -194,6 +198,7 @@ export class LibraryComponent {
     this.error.set('');
     this.editing = null;
     this.form = pieceForm();
+    this.coverBefore = this.coverDraft = null;
     this.editor()?.nativeElement.showModal();
   }
 
@@ -211,9 +216,38 @@ export class LibraryComponent {
     if (request !== this.editRequest) return;
     this.editing = piece;
     this.form = pieceForm(piece);
+    this.coverBefore = this.coverDraft =
+      (this.store.allPieces().find((p) => p.id === row.id) ?? row).appearance ?? null;
     // The form fields are not signals, and nothing else marks the view after the read.
     this.changes.markForCheck();
     this.editor()?.nativeElement.showModal();
+  }
+
+  protected coverPreview(): PieceSummary | null {
+    return this.editing
+      ? { ...summaryOf(this.editing), ...this.form, appearance: this.coverDraft }
+      : null;
+  }
+
+  protected generateCover(): void {
+    const piece = this.coverPreview();
+    if (!piece || this.saving()) return;
+    this.coverDraft = generate(edition(piece));
+  }
+
+  protected restoreCover(): void {
+    const piece = this.coverPreview();
+    if (!piece || this.saving()) return;
+    const defaults = original(piece);
+    const reset = { ...defaults, scene: this.coverBefore?.scene ?? defaults.scene };
+    this.coverDraft = sameEdition(reset, defaults) ? null : reset;
+  }
+
+  private coverChanged(): boolean {
+    return (
+      this.coverBefore !== this.coverDraft &&
+      !(this.coverBefore && this.coverDraft && sameEdition(this.coverBefore, this.coverDraft))
+    );
   }
 
   closeEditor(): void {
@@ -274,21 +308,43 @@ export class LibraryComponent {
         .filter((key) => this.form[key] !== original[key])
         .map((key) => [key, this.form[key]]),
     );
-    if (this.editing && !Object.keys(patch).length) return this.editing;
+    if (this.editing && !Object.keys(patch).length && !this.coverChanged()) return this.editing;
     if (!this.form.title.trim() || this.listeningUrlValidationError()) {
       this.error.set(this.listeningUrlValidationError() || 'Add a title first.');
       return null;
     }
     this.saving.set(true);
     this.error.set('');
+    let metadataSaved = false;
     try {
       const piece = this.editing
-        ? await firstValueFrom(this.api.updatePiece(this.editing.id, patch))
+        ? Object.keys(patch).length
+          ? await firstValueFrom(this.api.updatePiece(this.editing.id, patch))
+          : this.editing
         : await firstValueFrom(this.api.createPiece(this.form));
+      // Metadata and artwork use separate endpoints. Keep the saved metadata as
+      // the new baseline if the artwork save fails, so retry cannot overwrite it.
+      metadataSaved = !this.editing || Object.keys(patch).length > 0;
       this.editing = piece;
+      if (metadataSaved) this.form = pieceForm(piece);
+      if (this.coverChanged()) {
+        await firstValueFrom(
+          this.api.saveAppearances([
+            { pieceId: piece.id, before: this.coverBefore, after: this.coverDraft },
+          ]),
+        );
+        this.coverBefore = this.coverDraft;
+      }
       return piece;
     } catch (error) {
-      this.error.set(errorMessage(error));
+      if (metadataSaved) {
+        await this.load();
+        this.error.set(
+          'Details were saved, but cover artwork was not saved. ' + errorMessage(error),
+        );
+      } else {
+        this.error.set(errorMessage(error));
+      }
       return null;
     } finally {
       this.saving.set(false);

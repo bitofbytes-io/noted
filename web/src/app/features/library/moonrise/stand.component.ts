@@ -1,18 +1,12 @@
 import { Component, computed, inject, output } from '@angular/core';
-import {
-  LucideBookOpen,
-  LucideBrush,
-  LucideChevronLeft,
-  LucideChevronRight,
-  LucideLibrary,
-} from '@lucide/angular';
+import { LucideBookOpen, LucideChevronLeft, LucideChevronRight } from '@lucide/angular';
 import { PieceSummary } from '../../../core/models';
 import { illustration } from './edition';
 import { StudioStore } from './studio.store';
 
 @Component({
   selector: 'app-stand',
-  imports: [LucideBookOpen, LucideBrush, LucideChevronLeft, LucideChevronRight, LucideLibrary],
+  imports: [LucideBookOpen, LucideChevronLeft, LucideChevronRight],
   templateUrl: './stand.component.html',
   styleUrl: './stand.component.scss',
 })
