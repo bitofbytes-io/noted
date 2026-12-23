@@ -138,4 +138,22 @@ describe('LibraryStore', () => {
     ]);
     expect(store.filter()).toBe('favorites');
   });
+
+  it('advances at local midnight and refuses an action on a stale date after sleep', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(2026, 11, 31, 23, 59, 59));
+      const { store } = setup(of({}));
+      const start = store.today();
+      vi.advanceTimersByTime(1000);
+      expect(store.today()).toBe(start + 1);
+      vi.setSystemTime(new Date(2027, 0, 2, 9));
+      expect(await store.togglePractice(testPiece({ id: 'a', title: 'Waltz' }))).toBe(false);
+      expect(store.today()).toBe(start + 2);
+      expect(store.error()).toBe('');
+    } finally {
+      TestBed.resetTestingModule();
+      vi.useRealTimers();
+    }
+  });
 });

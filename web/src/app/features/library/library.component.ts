@@ -18,7 +18,7 @@ import { DetailsComponent } from './recital/details.component';
 import { PosterComponent } from './recital/poster.component';
 import { PaintingCanvas } from './recital/painting-canvas';
 import { RingsComponent } from './recital/rings.component';
-import { calendarDay } from './recital/readiness';
+
 import { MatchPartsPipe } from './match-parts.pipe';
 import {
   LucideUser,
@@ -162,7 +162,7 @@ export class LibraryComponent {
   @HostListener('document:visibilitychange')
   @HostListener('window:focus')
   refreshDay() {
-    this.store.today.set(calendarDay(new Date()));
+    this.store.refreshDay();
   }
   protected span(count: number) {
     return this.byComposer() && !this.searching()
