@@ -6,6 +6,18 @@ import { edition, generate, original } from './edition';
 
 const moon = testPiece({ id: 'a', title: 'Clair de lune', composer: 'Claude Debussy' });
 const evening = testPiece({ id: 'b', title: 'Gymnopédie No. 1', composer: 'Erik Satie' });
+const prelude = testPiece({
+  id: 'prelude-10',
+  title: 'Prelude',
+  composer: 'Frédéric Chopin',
+  opus: 'Op. 28, No. 4',
+});
+const moonlight = testPiece({
+  id: 'sonata',
+  title: 'Sonata Quasi Una Fantasia',
+  composer: 'Ludwig van Beethoven',
+  aliases: 'Moonlight Sonata',
+});
 const shelved = testPiece({ id: 'c', title: 'Waltz', status: 'shelved' });
 
 describe('Moonrise', () => {
@@ -80,6 +92,42 @@ describe('Moonrise', () => {
     expect(scene()).toBe('paris');
     await action('Next piece');
     expect(scene()).toBe('satie');
+  });
+
+  it('previews a sunset cover with an evening panorama instead of the unrelated Alpine scene', async () => {
+    // This identity was assigned hills artwork and the Alpine scene before the fix.
+    expect(original(prelude).motif).toBe('hills');
+    expect(original(prelude).scene).toBe('satie');
+    const saveAppearances = vi.fn();
+    const { root, render, navigate } = await libraryFixture({
+      rows: [moonlight, prelude],
+      api: { saveAppearances },
+    });
+    const sceneImage = () =>
+      root.querySelector('.stand .backdrop img.current')?.getAttribute('src');
+    root
+      .querySelector<HTMLButtonElement>(
+        '[aria-label="Preview cover of Sonata Quasi Una Fantasia"]',
+      )!
+      .click();
+    await render();
+    expect(sceneImage()).toBe('/moonrise/scene-storm.webp');
+    root.querySelector<HTMLButtonElement>('[aria-label="Preview cover of Prelude"]')!.click();
+    await render();
+    expect(root.querySelector('.stand h2')?.textContent).toContain('Prelude');
+    expect(sceneImage()).toBe('/moonrise/scene-satie.webp');
+    expect(
+      root
+        .querySelector('[aria-label="Preview cover of Prelude"] app-cover img')
+        ?.getAttribute('src'),
+    ).toBe('/moonrise/hills.svg');
+    expect(navigate).not.toHaveBeenCalled();
+    expect(saveAppearances).not.toHaveBeenCalled();
+  });
+
+  it('preserves a saved custom scene even when the generated cover matches a different panorama', () => {
+    const custom = { ...original(prelude), scene: 'storm' as const };
+    expect(edition({ ...prelude, appearance: custom })).toEqual(custom);
   });
 
   it('includes hidden shelved pieces in a single confirmed operation and restores them on undo', async () => {
