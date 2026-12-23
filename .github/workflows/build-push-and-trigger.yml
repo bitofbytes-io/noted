@@ -81,12 +81,22 @@ jobs:
           ping: ${{ env.MANAGER_HOST }}
 
       - name: Verify registry Tailscale route
+        id: registry
         shell: bash
         run: |
           set -euo pipefail
           registry_endpoint="${IMAGE_REG%%/*}"
-          registry_host="${registry_endpoint%%:*}"
-          registry_ip="$(getent ahostsv4 "${registry_host}" | awk '{print $1; exit}')"
+          if [[ ! "${registry_endpoint}" =~ ^([a-zA-Z0-9.-]+)(:([0-9]{1,5}))?$ ]]; then
+            echo "Expected a registry hostname with an optional port" >&2
+            exit 1
+          fi
+          registry_host="${BASH_REMATCH[1]}"
+          registry_port="${BASH_REMATCH[3]:-443}"
+          if (( 10#${registry_port} < 1 || 10#${registry_port} > 65535 )); then
+            echo "Invalid registry port" >&2
+            exit 1
+          fi
+          registry_ip="$(getent ahostsv4 "${registry_host}" | awk 'NR == 1 {print $1}')"
           if [[ -z "${registry_ip}" ]]; then
             echo "Unable to resolve registry host over Tailscale" >&2
             exit 1
@@ -95,16 +105,33 @@ jobs:
             echo "Registry did not resolve to a Tailscale address" >&2
             exit 1
           fi
-          status="$(curl -sS -o /dev/null -w '%{http_code}' "https://${registry_endpoint}/v2/")"
+          status="$(curl -sS --resolve "${registry_host}:${registry_port}:${registry_ip}" -o /dev/null -w '%{http_code}' "https://${registry_endpoint}/v2/")"
           if [[ "${status}" != "200" && "${status}" != "401" ]]; then
-            echo "Registry returned HTTP ${status}" >&2
+            echo "Registry returned unexpected HTTP status ${status}" >&2
             exit 1
           fi
+          printf 'host=%s\nip=%s\n' "${registry_host}" "${registry_ip}" >> "${GITHUB_OUTPUT}"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
+          name: noted-builder
           driver-opts: network=host
+
+      # BuildKit pushes from its own container, which can use different DNS
+      # servers even with host networking. Keep the registry hostname for TLS.
+      - name: Pin verified registry address in BuildKit
+        shell: bash
+        env:
+          REGISTRY_HOST: ${{ steps.registry.outputs.host }}
+          REGISTRY_IP: ${{ steps.registry.outputs.ip }}
+        run: |
+          set -euo pipefail
+          docker buildx inspect noted-builder --bootstrap >/dev/null
+          builder=buildx_buildkit_noted-builder0
+          docker exec --user root "${builder}" sh -ec \
+            'printf "%s %s\n" "$1" "$2" >> /etc/hosts' -- "${REGISTRY_IP}" "${REGISTRY_HOST}"
+          docker exec "${builder}" cat /etc/hosts | grep -Fxq "${REGISTRY_IP} ${REGISTRY_HOST}"
 
       - name: Log in to registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
