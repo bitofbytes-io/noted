@@ -23,13 +23,13 @@ const pieceTables = `
 	LEFT JOIN reader_states r ON r.piece_id=p.id`
 
 const summaryColumns = `p.id, p.title, p.composer, p.aliases, p.favorite, p.status, p.listening_url,
-	f.page_count, r.updated_at, p.created_at, p.search_text`
+	f.page_count, r.updated_at, p.created_at, p.search_text, p.appearance, p.opus, p.music_key`
 
 func scanSummary(row pgx.CollectableRow) (PieceSummary, error) {
 	var p PieceSummary
 	var pages *int
 	err := row.Scan(&p.ID, &p.Title, &p.Composer, &p.Aliases, &p.Favorite, &p.Status,
-		&p.ListeningURL, &pages, &p.LastPlayedAt, &p.CreatedAt, &p.SearchText)
+		&p.ListeningURL, &pages, &p.LastPlayedAt, &p.CreatedAt, &p.SearchText, &p.Appearance, &p.Opus, &p.MusicKey)
 	if pages != nil {
 		p.PDF = &SummaryPDF{PageCount: *pages, ContentURL: "/api/pieces/" + p.ID + "/pdf"}
 	}

@@ -1,0 +1,62 @@
+@let piece = studio.active();
+<section class="stand" [class.still]="!studio.motion()" [attr.data-scene]="scene()">
+  <div class="backdrop" [style.--tone]="tone()" aria-hidden="true">
+    @for (id of scenes; track id) {
+      <img
+        [src]="image(id)"
+        [class.current]="id === scene()"
+        [class.paris]="id === 'paris'"
+        alt=""
+        [attr.fetchpriority]="id === scene() ? 'high' : 'low'"
+      />
+    }
+    @for (mote of motes; track $index) {
+      <i [style.left.%]="mote.x" [style.top.%]="mote.y" [style.animation-delay.s]="mote.delay"></i>
+    }
+  </div>
+  <div class="description">
+    <div class="kicker"><svg lucideBookOpen></svg> On the stand</div>
+    <div aria-live="polite" aria-atomic="true">
+      <h2
+        [class.medium]="piece.title.length > 14"
+        [class.long]="piece.title.length > 25"
+        [title]="piece.title"
+      >
+        {{ title()[0] }}<em>{{ title()[1] }}</em>
+      </h2>
+      <div class="credit">
+        {{ piece.composer || 'Composer unknown' }}
+        @if (piece.opus || piece.musicKey) {
+          <span>{{ piece.opus || piece.musicKey }}</span>
+        }
+      </div>
+    </div>
+    <div class="actions">
+      @if (studio.panel() === 'library') {
+        <button class="gold" (click)="opened.emit(piece)">
+          <svg lucideBookOpen></svg>{{ piece.pdf ? 'Open score' : 'Add PDF' }}
+        </button>
+      } @else {
+        <button class="gold" (click)="studio.show('library')">
+          <svg lucideLibrary></svg>View library
+        </button>
+      }
+      @if (studio.panel() === 'studio') {
+        <button (click)="studio.show('scenes')"><svg lucideImage></svg> Scene</button>
+      } @else {
+        <button (click)="studio.show('studio')"><svg lucideBrush></svg> Edit cover</button>
+      }
+    </div>
+  </div>
+  @if (studio.sequence().length > 1) {
+    <div class="turn">
+      <button aria-label="Previous piece" (click)="studio.cycle(-1)">
+        <svg lucideChevronLeft></svg>
+      </button>
+      <span>{{ studio.sequence().indexOf(piece) + 1 }} / {{ studio.sequence().length }}</span>
+      <button aria-label="Next piece" (click)="studio.cycle(1)">
+        <svg lucideChevronRight></svg>
+      </button>
+    </div>
+  }
+</section>

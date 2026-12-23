@@ -9,20 +9,25 @@
   place-items: center;
   padding: max(24px, env(safe-area-inset-top)) var(--page-pad)
     max(24px, env(safe-area-inset-bottom));
-  background: var(--paper);
+  background:
+    linear-gradient(90deg, #03252c 2%, #03252cee 26%, #03252c30 78%),
+    #03252c url('/moonrise/scene-moon.webp') 72% center / cover;
+  color: #fff8e7;
+  --focus-ring: #fadd99;
+  justify-items: start;
+  padding-inline: max(var(--page-pad), calc((100% - 1140px) / 2));
 }
 
 .auth-card {
   width: min(100%, 560px);
   padding: clamp(32px, 8vw, 64px) 0;
-  border-top: 1.5px solid var(--ink);
-  border-bottom: 1px solid var(--line);
+  text-shadow: 0 1px 9px #0007;
 }
 
 .auth-card > p {
   max-width: 440px;
   margin: 0;
-  color: var(--ink-muted);
+  color: #fff8e7;
   font-size: 17px;
   line-height: 1.6;
 }
@@ -30,7 +35,9 @@
 .auth-card h1 {
   margin: 0 0 20px;
   font-size: clamp(40px, 7vw, 64px);
-  font-weight: 550;
+  font-family: var(--book);
+  font-weight: 420;
+  letter-spacing: -0.04em;
   line-height: 1.02;
 }
 
@@ -49,10 +56,14 @@
   align-items: center;
   gap: 12px;
   margin-bottom: 40px;
-  font-size: 20px;
-  font-weight: 600;
+  font: 520 38px/1 var(--book);
+  letter-spacing: -0.055em;
 }
 
 .auth-card .btn-primary {
   margin-top: 28px;
+  background: #fadd99;
+  border-color: #fadd99;
+  color: var(--ink);
+  text-shadow: none;
 }

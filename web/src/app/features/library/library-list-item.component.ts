@@ -6,13 +6,9 @@ import {
   output,
   ChangeDetectionStrategy,
 } from '@angular/core';
-import {
-  LucideChevronDown,
-  LucideFileText,
-  LucideHeadphones,
-  LucideHeart,
-  LucidePencil,
-} from '@lucide/angular';
+import { CoverComponent } from './moonrise/cover.component';
+import { StudioStore } from './moonrise/studio.store';
+import { LucideChevronDown, LucideHeadphones, LucideHeart, LucidePencil } from '@lucide/angular';
 import { PIECE_STATUSES, PieceSummary } from '../../core/models';
 import { libraryElement, libraryPieceRows, librarySearchInput } from './library-dom';
 import { LibraryStore } from './library.store';
@@ -25,19 +21,21 @@ import { MatchPartsPipe } from './match-parts.pipe';
   imports: [
     MatchPartsPipe,
     LucideChevronDown,
-    LucideFileText,
+    CoverComponent,
     LucideHeadphones,
     LucideHeart,
     LucidePencil,
   ],
   templateUrl: './library-list-item.component.html',
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './library-list-item.component.scss',
 })
 export class LibraryListItemComponent {
-  private readonly store = inject(LibraryStore);
+  protected readonly store = inject(LibraryStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly piece = input.required<PieceSummary>();
+  protected readonly studio = inject(StudioStore);
+  readonly shelf = input(false);
   readonly continuing = input(false);
   readonly opened = output<PieceSummary>();
   readonly details = output<PieceSummary>();

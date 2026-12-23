@@ -1,4 +1,5 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import { AppearanceChange } from './appearance';
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, map, of, throwError } from 'rxjs';
 import {
@@ -105,6 +106,10 @@ export class ApiService {
   }
   deleteShortcutToken(): Observable<void> {
     return this.http.delete<void>('/api/account/shortcut-token');
+  }
+
+  saveAppearances(changes: AppearanceChange[]): Observable<void> {
+    return this.http.patch<void>('/api/library/appearances', changes);
   }
 
   /** Every piece of the user's library, as summaries the library filters and sorts itself. */

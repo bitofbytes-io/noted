@@ -1,6 +1,30 @@
-<main class="library">
+<main class="library" [style.--sky]="studio.sky()">
   <header class="masthead">
-    <a class="wordmark" href="/" aria-label="Noted library">Noted</a>
+    <a class="wordmark" href="/" aria-label="Noted library"
+      ><img src="/moonrise/emblem.svg" alt="" />Noted</a
+    >
+    <nav aria-label="Library views">
+      <button
+        [attr.aria-current]="studio.panel() === 'library' ? 'page' : null"
+        (click)="studio.show('library')"
+      >
+        Library
+      </button>
+      <button
+        [attr.aria-current]="studio.panel() === 'studio' ? 'page' : null"
+        [disabled]="!studio.active()"
+        (click)="studio.show('studio')"
+      >
+        Cover studio
+      </button>
+      <button
+        [attr.aria-current]="studio.panel() === 'scenes' ? 'page' : null"
+        [disabled]="!studio.active()"
+        (click)="studio.show('scenes')"
+      >
+        Scenes
+      </button>
+    </nav>
     <div class="masthead-actions">
       @if (session()?.user; as user) {
         <div class="masthead-account">
@@ -25,115 +49,146 @@
     </div>
   </header>
 
-  <section class="library-head" aria-labelledby="library-title">
-    <h1 id="library-title">Library</h1>
-    <a class="btn-quiet" routerLink="/composers">Browse composers</a>
-    <app-library-toolbar (opened)="openPiece($event)" />
-  </section>
-
-  @if (error()) {
-    <p class="notice" role="alert">{{ error() }}</p>
+  @if (!loading() && studio.active() && (!searching() || studio.panel() !== 'library')) {
+    <app-stand (opened)="openPiece($event)" />
+  } @else if (!loading() && !studio.all().length && !searching() && !error()) {
+    <section class="welcome">
+      <h2>Your score <em>library</em></h2>
+      <p>Each score you add gets its own illustrated cover.</p>
+      <button class="btn-primary" (click)="beginImport()"><svg lucidePlus></svg>Add a piece</button>
+    </section>
   }
+  <div class="paper">
+    @if (studio.panel() !== 'library' && studio.active()) {
+      <app-studio />
+    } @else {
+      @if (studio.failure()) {
+        <p class="notice" role="alert">{{ studio.failure() }}</p>
+      }
+      <section class="library-head" aria-labelledby="library-title">
+        <div class="section-title">
+          <h1 id="library-title">Library</h1>
+          <a class="btn-quiet" routerLink="/composers">Browse composers</a>
+          <div class="view">
+            <button
+              aria-label="Show shelf"
+              [attr.aria-pressed]="studio.shelf()"
+              (click)="studio.setShelf(true)"
+            >
+              <svg lucideLayoutGrid></svg>
+            </button>
+            <button
+              aria-label="Show list"
+              [attr.aria-pressed]="!studio.shelf()"
+              (click)="studio.setShelf(false)"
+            >
+              <svg lucideList></svg>
+            </button>
+          </div>
+        </div>
+        <app-library-toolbar (opened)="openPiece($event)" />
+      </section>
 
-  <section class="results" aria-busy="{{ loading() }}">
-    <div class="results-count">
-      <p aria-live="polite">
-        @if (!loading()) {
-          {{ visible().length }} {{ visible().length === 1 ? 'piece' : 'pieces' }}
-          @if (searching()) {
-            matching “{{ query() }}”
-          }
+      @if (error()) {
+        <p class="notice" role="alert">{{ error() }}</p>
+      }
+
+      <section class="results" aria-busy="{{ loading() }}">
+        <div class="results-count">
+          <p aria-live="polite">
+            @if (!loading()) {
+              {{ visible().length }} {{ visible().length === 1 ? 'piece' : 'pieces' }}
+              @if (searching()) {
+                matching “{{ query() }}”
+              }
+            }
+          </p>
+          <app-choice-menu
+            class="sort-menu"
+            name="Sort"
+            menuLabel="Sort by"
+            [options]="librarySorts"
+            [value]="sort()"
+            (chosen)="chooseSort($event)"
+          />
+        </div>
+
+        @if (!loading() && continued(); as piece) {
+          <section class="piece-list" aria-label="Continue playing">
+            <app-library-list-item
+              [piece]="piece"
+              [continuing]="true"
+              (opened)="openPiece($event)"
+              (details)="openEdit($event)"
+            />
+          </section>
         }
-      </p>
-      <app-choice-menu
-        class="sort-menu"
-        name="Sort"
-        menuLabel="Sort by"
-        [options]="librarySorts"
-        [value]="sort()"
-        (chosen)="chooseSort($event)"
-      />
-    </div>
 
-    @if (!loading() && continued(); as piece) {
-      <section class="piece-list" aria-label="Continue playing">
-        <app-library-list-item
-          [piece]="piece"
-          [continuing]="true"
-          (opened)="openPiece($event)"
-          (details)="openEdit($event)"
+        @if (drafts().length) {
+          <div class="piece-list" aria-label="Unfinished drafts">
+            @for (d of drafts(); track d.id) {
+              <article class="piece-row draft-row">
+                <div class="piece-mark" aria-hidden="true">
+                  <svg lucideFileText aria-hidden="true"></svg>
+                  <span class="tabular">{{ d.manifest.pages.length || '—' }}</span>
+                </div>
+                <div class="piece-copy">
+                  <h2>{{ d.metadata.title || 'Untitled score' }}</h2>
+                  <p>
+                    Draft, {{ d.manifest.pages.length }}
+                    {{ d.manifest.pages.length === 1 ? 'page' : 'pages' }} prepared
+                  </p>
+                </div>
+                <div class="row-actions">
+                  <button class="btn-secondary" type="button" (click)="resumeImport(d.id)">
+                    Resume
+                  </button>
+                </div>
+              </article>
+            }
+          </div>
+        }
+
+        @if (loading()) {
+          <div class="empty-state">
+            <p>Opening the binder…</p>
+          </div>
+        } @else if (!visible().length) {
+          @if (searching() || filter() !== 'current' || onlyShelved()) {
+            <div class="empty-state">
+              <svg lucideFileText aria-hidden="true"></svg>
+              @if (searching() || filter() !== 'current') {
+                <h2>No matching pieces</h2>
+                <p>Try another search or choose another filter.</p>
+              } @else if (onlyShelved()) {
+                <h2>Nothing in Learning or Playing</h2>
+                <p>Your pieces are shelved. Choose Shelved or All to see them.</p>
+              }
+            </div>
+          }
+        } @else {
+          <div class="piece-list" [class.shelf]="studio.shelf()">
+            @for (piece of listed(); track piece.id) {
+              <app-library-list-item
+                [piece]="piece"
+                [shelf]="studio.shelf()"
+                (opened)="openPiece($event)"
+                (details)="openEdit($event)"
+              />
+            }
+          </div>
+        }
+        <app-search-suggestions
+          [query]="query()"
+          [filter]="filter()"
+          [owner]="session()?.user?.id || ''"
+          [enabled]="!loading() && !signingOut() && !!session()?.authenticated"
+          [exact]="visible()"
+          (openPiece)="openPiece($event)"
         />
       </section>
     }
-
-    @if (drafts().length) {
-      <div class="piece-list" aria-label="Unfinished drafts">
-        @for (d of drafts(); track d.id) {
-          <article class="piece-row draft-row">
-            <div class="piece-mark" aria-hidden="true">
-              <svg lucideFileText aria-hidden="true"></svg>
-              <span class="tabular">{{ d.manifest.pages.length || '—' }}</span>
-            </div>
-            <div class="piece-copy">
-              <h2>{{ d.metadata.title || 'Untitled score' }}</h2>
-              <p>
-                Draft, {{ d.manifest.pages.length }}
-                {{ d.manifest.pages.length === 1 ? 'page' : 'pages' }} prepared
-              </p>
-            </div>
-            <div class="row-actions">
-              <button class="btn-secondary" type="button" (click)="resumeImport(d.id)">
-                Resume
-              </button>
-            </div>
-          </article>
-        }
-      </div>
-    }
-
-    @if (loading()) {
-      <div class="empty-state">
-        <p>Opening the binder…</p>
-      </div>
-    } @else if (!visible().length) {
-      <div class="empty-state">
-        <svg lucideFileText aria-hidden="true"></svg>
-        @if (searching() || filter() !== 'current') {
-          <h2>No matching pieces</h2>
-          <p>Try another search or choose another filter.</p>
-        } @else if (onlyShelved()) {
-          <h2>Nothing in Learning or Playing</h2>
-          <p>Your pieces are shelved. Choose Shelved or All to see them.</p>
-        } @else {
-          <h2>Your binder is empty</h2>
-          <p>Add a scanned or downloaded PDF to begin.</p>
-        }
-        @if (!searching() && filter() === 'current' && !onlyShelved()) {
-          <button class="btn-quiet accent" type="button" (click)="beginImport()">
-            Add the first piece
-          </button>
-        }
-      </div>
-    } @else {
-      <div class="piece-list">
-        @for (piece of listed(); track piece.id) {
-          <app-library-list-item
-            [piece]="piece"
-            (opened)="openPiece($event)"
-            (details)="openEdit($event)"
-          />
-        }
-      </div>
-    }
-    <app-search-suggestions
-      [query]="query()"
-      [filter]="filter()"
-      [owner]="session()?.user?.id || ''"
-      [enabled]="!loading() && !signingOut() && !!session()?.authenticated"
-      [exact]="visible()"
-      (openPiece)="openPiece($event)"
-    />
-  </section>
+  </div>
 </main>
 
 <dialog #editor class="editor" (cancel)="closeEditor()">

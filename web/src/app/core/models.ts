@@ -112,6 +112,9 @@ export type PieceSummary = Pick<
   | 'lastPlayedAt'
   | 'createdAt'
 > & {
+  appearance?: import('./appearance').Appearance | null;
+  opus?: string;
+  musicKey?: string;
   pdf: Pick<PiecePdf, 'pageCount' | 'contentUrl'> | null;
   searchText: string;
 };

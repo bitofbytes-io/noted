@@ -277,6 +277,8 @@ export function summaryOf(piece: Piece): PieceSummary {
     title: piece.title,
     composer: piece.composer,
     aliases: piece.aliases,
+    opus: piece.opus,
+    musicKey: piece.musicKey,
     favorite: piece.favorite,
     status: piece.status,
     listeningUrl: piece.listeningUrl,

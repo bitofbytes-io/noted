@@ -49,7 +49,7 @@ func decodeJSON(request *http.Request, destination any) error {
 func handleError(writer http.ResponseWriter, err error) {
 	var invalid *app.ValidationError
 	switch {
-	case errors.Is(err, app.ErrComposerChanged), errors.Is(err, app.ErrConflict), errors.Is(err, app.ErrPieceChanged), errors.Is(err, app.ErrPDFChanged):
+	case errors.Is(err, app.ErrAppearanceChanged), errors.Is(err, app.ErrComposerChanged), errors.Is(err, app.ErrConflict), errors.Is(err, app.ErrPieceChanged), errors.Is(err, app.ErrPDFChanged):
 		writeError(writer, http.StatusConflict, err.Error())
 	case errors.Is(err, app.ErrImportLimit):
 		writeError(writer, http.StatusRequestEntityTooLarge, "Import limit reached: max 20 drafts, 200 MiB per draft, and configured per-file limit")

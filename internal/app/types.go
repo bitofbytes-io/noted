@@ -45,6 +45,9 @@ type Piece struct {
 // so SearchText, the stored folded title, composer, aliases and notes, stands in
 // for the notes there. GET /api/pieces/{id}/ has the whole piece.
 type PieceSummary struct {
+	Appearance   *Appearance `json:"appearance,omitempty"`
+	Opus         string      `json:"opus,omitempty"`
+	MusicKey     string      `json:"musicKey,omitempty"`
 	ID           string      `json:"id"`
 	Title        string      `json:"title"`
 	Composer     string      `json:"composer"`

@@ -1,33 +1,32 @@
 # Noted Binder Design Tokens
 
-Status: Accepted “Title Page” tokens adapted for binder v1
-Last updated: 2026-07-23
+Moonrise library and binder controls
 
 ## Color
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `--paper` | `#F6F1E7` | Library background |
+| `--paper` | `#FBF8EF` | Library background |
 | `--paper-raised` | `#FCFAF4` | Modal surface |
-| `--ink` | `#1A1A1A` | Primary type and icons |
+| `--ink` | `#182E2D` | Primary type and icons |
 | `--ink-muted` | `#6E6759` | Composer and secondary metadata |
 | `--ink-faint` | `#948C7C` | Placeholders and tertiary metadata |
 | `--line` | `#DDD6C6` | Row and section hairlines |
 | `--line-strong` | `#B9B09E` | Inputs, PDF marks, modal border |
-| `--green` | `#1E4D3B` | Primary action and selected reader mode |
+| `--green` | `#134849` | Primary action and selected reader mode |
 | `--green-dark` | `#163B2D` | Hover and pressed action |
 | `--green-soft` | `#E7EDE6` | Selected or hovered library row |
 | `--danger` | `#A63A2E` | Destructive action and errors |
 | `--danger-soft` | `#F5E4E0` | Error surface |
 | `--focus-ring` | `rgba(30, 77, 59, 0.25)` | Focus outline |
 
-White is reserved for PDF pages and text/icons on green. Forest green is the
-only product accent. The reader surround and chrome use neutral near-black
-rather than a second accent family.
+The library uses champagne gold (`--gilt`, `#FADD99`) against the selected
+scene's dark `--sky` color. The cloth, foil and scene palettes live in
+`web/src/app/core/appearance.ts`. Reader chrome stays neutral near-black.
 
 ## Typography
 
-Font stack:
+Controls and metadata use the following stack.
 
 ```css
 'Inter Variable', Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif
@@ -39,17 +38,18 @@ CDN. The variable font is what makes the 550 and 600 weights render exactly.
 
 | Role | Specification |
 | --- | --- |
-| Library title | `clamp(42px, 7vw, 72px)`, weight 550, line-height 1 |
+| Library title | Newsreader, `clamp(36px, 4.3vw, 48px)`, weight 450, line-height 1 |
 | Page heading (Prepare) | `clamp(30px, 4vw, 40px)`, weight 600 |
 | Section heading | `22–26px`, weight 600 |
-| Piece title | `19px`, weight 600, line-height 1.25 |
+| List title | `19px`, weight 600, line-height 1.25 |
 | Body | `15px`, weight 400, line-height 1.6 |
 | Metadata and field labels | `13px`, weight 500–600, sentence case |
 
-Letter spacing is zero everywhere. No interface text is uppercase, and there are
-no eyebrow or overline labels above headings. Counters (page numbers, zoom, result
-counts) use tabular numerals. Long titles wrap; compact reader titles truncate
-with an ellipsis.
+The `--book` family uses self-hosted Newsreader Variable in regular and italic
+with Georgia and serif fallbacks. Display titles use tight tracking. The stand
+label and composer stamps use small tracked capitals. Long titles wrap and
+clamp on covers, with full titles available in list view and piece details.
+Counters use tabular numerals.
 
 ## Space and shape
 
@@ -62,14 +62,14 @@ with an ellipsis.
 | `--page-pad` | `clamp(20px, 5vw, 48px)` |
 | `--tap-min` | `44px` |
 
-- Inputs, rows, dialogs, toolbars, and secondary buttons have square corners.
-- The one primary command may use a `999px` pill.
-- Main-app structure uses whitespace and rules, not shadows or floating cards.
+- The library content spans up to 1140px. A shelf has two to five columns.
+- Reserve rounded pills for stand actions, view selectors and primary commands.
+- Bindings have a cloth texture, foil rules, a spine and a paper-edge shadow.
 - Dialogs use `--paper-raised` and a `--line-strong` border.
 
 ## Interaction
 
-- Color and opacity transitions use `150ms ease`.
+- Controls transition in 150ms. The panorama fades over 650ms.
 - Reader chrome reveal/hide uses `250ms ease`.
 - `prefers-reduced-motion` removes movement while retaining immediate state
   changes and all position feedback.
@@ -86,8 +86,8 @@ below it on phones.
 
 ### Piece row
 
-At least 112px high on large screens, with a small white document mark that
-carries the page count, title, composer, and 44px favorite and edit icon buttons
+At least 112px high on large screens, with a miniature binding, page count,
+title, composer, and 44px favorite and edit icon buttons
 in `--ink-muted` that turn `--green` on hover. A labeled Listen link appears
 only when a listening URL exists. Rows use `--line`; hover/focus uses
 `--green-soft`. Unfinished drafts use the same row with a dashed mark and a
@@ -104,7 +104,7 @@ Shared recipes live in `web/src/styles.scss` and are used by every screen:
 | `.btn-quiet` | Transparent, no border, `--ink-muted` text; `.accent` for green, `.danger` for red |
 | `.icon-button` | 44px square, icon only, requires `aria-label` |
 
-Only one `.btn-primary` is visible per screen.
+The masthead Add piece control uses a gold outline on the scene color.
 
 ### Fields
 

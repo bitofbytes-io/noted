@@ -1,14 +1,17 @@
 @use '@fontsource-variable/inter';
+@use '@fontsource-variable/newsreader';
+@use '@fontsource-variable/newsreader/wght-italic.css';
 
 :root {
-  --paper: #f6f1e7;
+  --book: 'Newsreader Variable', Georgia, serif;
+  --paper: #fbf8ef;
   --paper-raised: #fcfaf4;
-  --ink: #1a1a1a;
+  --ink: #182e2d;
   --ink-muted: #6e6759;
   --ink-faint: #948c7c;
   --line: #ddd6c6;
   --line-strong: #b9b09e;
-  --green: #1e4d3b;
+  --green: #134849;
   --green-dark: #163b2d;
   --green-soft: #e7ede6;
   --danger: #a63a2e;
@@ -112,8 +115,8 @@ h3 {
 
 .wordmark {
   color: var(--ink);
-  font-size: 20px;
-  font-weight: 600;
+  font: 520 34px/1 var(--book);
+  letter-spacing: -0.055em;
   text-decoration: none;
 }
 
