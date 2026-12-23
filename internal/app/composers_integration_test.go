@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -177,10 +178,12 @@ func TestIntegrationComposers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range summaries {
-		if p.ID == first.ID && !strings.Contains(p.SearchText, "frederic chopin") {
-			t.Fatal("merge search text stale")
-		}
+	idx := slices.IndexFunc(summaries, func(p PieceSummary) bool { return p.ID == first.ID })
+	if idx == -1 {
+		t.Fatalf("merged piece %s missing from summaries", first.ID)
+	}
+	if !strings.Contains(summaries[idx].SearchText, "frederic chopin") {
+		t.Fatal("merge search text stale")
 	}
 	if _, err := service.MergeComposers(ctx, owner, input); !errors.Is(err, ErrComposerChanged) {
 		t.Fatal("replayed stale merge accepted", err)
