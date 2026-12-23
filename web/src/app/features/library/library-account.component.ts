@@ -10,6 +10,7 @@ import {
   viewChild,
   ChangeDetectionStrategy,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { LucideX } from '@lucide/angular';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, errorMessage } from '../../core/api.service';
@@ -22,7 +23,7 @@ type ShortcutState = 'loading' | 'none' | 'created' | 'active';
 /** The account dialog: who is signed in, and Send to Noted for this iPad. */
 @Component({
   selector: 'app-library-account',
-  imports: [LucideX],
+  imports: [LucideX, RouterLink],
   templateUrl: './library-account.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './library-account.component.scss',

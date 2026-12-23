@@ -9,15 +9,15 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideSearch } from '@lucide/angular';
-import { LIBRARY_FILTERS, LibraryFilter, PieceSummary } from '../../core/models';
-import { ChoiceMenuComponent } from './choice-menu.component';
+import { PieceSummary } from '../../core/models';
+import { LucideX } from '@lucide/angular';
 import { libraryElement, libraryPieceRows, librarySuggestionButtons } from './library-dom';
 import { LibraryStore } from './library.store';
 
-/** The search and the Show menu. Sort stays on the piece-count line. */
+/** Search field and keyboard navigation. */
 @Component({
   selector: 'app-library-toolbar',
-  imports: [FormsModule, LucideSearch, ChoiceMenuComponent],
+  imports: [FormsModule, LucideSearch, LucideX],
   templateUrl: './library-toolbar.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './library-toolbar.component.scss',
@@ -26,14 +26,10 @@ export class LibraryToolbarComponent {
   private readonly store = inject(LibraryStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('searchInput');
-  protected readonly libraryFilters = LIBRARY_FILTERS;
+  protected readonly pieces = this.store.allPieces;
   protected readonly query = this.store.query;
-  protected readonly filter = this.store.filter;
-  readonly opened = output<PieceSummary>();
 
-  protected chooseFilter(filter: LibraryFilter): void {
-    void this.store.chooseFilter(filter);
-  }
+  readonly opened = output<PieceSummary>();
 
   /** "/" goes to the search from anywhere but a field or a dialog. */
   @HostListener('document:keydown', ['$event'])
@@ -77,7 +73,7 @@ export class LibraryToolbarComponent {
   }
 
   /** Empties the field at once too, so a letter typed straight after is not added to the old search. */
-  private clearSearch(): void {
+  protected clearSearch(): void {
     this.store.query.set('');
     const input = this.searchInput()?.nativeElement;
     if (input) input.value = '';

@@ -298,14 +298,14 @@ describe('matchParts', () => {
 });
 
 describe('the library address', () => {
-  const remembered = { filter: 'current', sort: 'title' } as const;
+  const remembered = { filter: 'all', sort: 'composer' } as const;
 
   it('reads the search, filter and sort, leaving out what it does not know', () => {
     const read = (params: Record<string, string>) => viewFromParams(convertToParamMap(params));
     expect(read({ q: 'bach', show: 'favorites', sort: 'fresh' })).toEqual({
       query: 'bach',
       filter: 'favorites',
-      sort: 'fresh',
+      sort: 'composer',
     });
     expect(read({ show: 'sets', sort: 'random', q: '' })).toEqual({});
   });
@@ -313,9 +313,7 @@ describe('the library address', () => {
   it('names a filter or sort only when this tab chose it or the address had it', () => {
     const chosen = { filter: true, sort: true };
     const rememberedOnly = { filter: false, sort: false };
-    expect(paramsOfView(view({ filter: 'current', sort: 'title' }), remembered, chosen)).toEqual(
-      {},
-    );
+    expect(paramsOfView(view({ filter: 'all', sort: 'composer' }), remembered, chosen)).toEqual({});
     expect(
       paramsOfView(view({ query: 'bach', filter: 'shelved', sort: 'added' }), remembered, chosen),
     ).toEqual({ q: 'bach', show: 'shelved', sort: 'added' });

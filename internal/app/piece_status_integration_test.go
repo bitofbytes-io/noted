@@ -103,7 +103,7 @@ func TestIntegrationPieceStatusAndLibraryFilter(t *testing.T) {
 
 	// The remembered filter starts at the default and is private to its user.
 	if preferences, err := service.GetPreferences(ctx, owner.ID); err != nil ||
-		preferences != (app.Preferences{LibraryFilter: "current", LibrarySort: app.SortTitle}) {
+		preferences != (app.Preferences{LibraryFilter: "all", LibrarySort: app.SortComposer}) {
 		t.Fatalf("first-time preferences = %+v, error = %v", preferences, err)
 	}
 	favorites, archived, composer, played := "favorites", "archived", app.SortComposer, "played"
@@ -128,7 +128,7 @@ func TestIntegrationPieceStatusAndLibraryFilter(t *testing.T) {
 		t.Fatalf("remembered preferences = %+v, error = %v", preferences, err)
 	}
 	if preferences, err := service.GetPreferences(ctx, other.ID); err != nil ||
-		preferences != (app.Preferences{LibraryFilter: "current", LibrarySort: app.SortTitle}) {
+		preferences != (app.Preferences{LibraryFilter: "all", LibrarySort: app.SortComposer}) {
 		t.Fatalf("other user's preferences = %+v, error = %v", preferences, err)
 	}
 }

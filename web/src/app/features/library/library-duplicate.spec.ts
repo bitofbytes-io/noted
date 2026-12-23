@@ -3,13 +3,14 @@ import { libraryFixture, testPiece } from './library-testing';
 
 describe('Library duplicate title warning', () => {
   it('updates on actual typing, excludes self and remains advisory across filters', async () => {
-    const { api, root, render } = await libraryFixture({
+    const { api, root, render, details, action } = await libraryFixture({
       rows: [
         testPiece({ id: 'edited', title: 'Nocturne' }),
         testPiece({ id: 'existing', title: 'Prélude', status: 'shelved' }),
       ],
     });
-    root.querySelector<HTMLButtonElement>('[aria-label="Edit details"]')!.click();
+    await details();
+    await action('Edit details');
     await render();
     const dialog = root.querySelector('dialog.editor')!;
     const input = dialog.querySelector('input[name="title"]') as HTMLInputElement;

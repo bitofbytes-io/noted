@@ -59,14 +59,20 @@ export function filterAndSort(pieces: readonly PieceSummary[], view: LibraryView
 export type LibraryParams = Partial<Record<'q' | 'show' | 'sort', string>>;
 
 /** The parts of the view an address names; a filter or sort it does not know is left out. */
+export function recitalFilter(filter: LibraryFilter): LibraryFilter {
+  return filter === 'current' || filter === 'playing' ? 'all' : filter;
+}
+export function recitalSort(sort: LibrarySort): LibrarySort {
+  return sort === 'added' || sort === 'fresh' ? 'composer' : sort;
+}
 export function viewFromParams(params: { get(name: string): string | null }): Partial<LibraryView> {
   const view: Partial<LibraryView> = {};
   const query = params.get('q');
   const filter = LIBRARY_FILTERS.find((option) => option.value === params.get('show'));
   const sort = LIBRARY_SORTS.find((option) => option.value === params.get('sort'));
   if (query) view.query = query;
-  if (filter) view.filter = filter.value;
-  if (sort) view.sort = sort.value;
+  if (filter) view.filter = recitalFilter(filter.value);
+  if (sort) view.sort = recitalSort(sort.value);
   return view;
 }
 
@@ -85,10 +91,10 @@ export function paramsOfView(
 ): LibraryParams {
   const params: LibraryParams = {};
   if (view.query) params.q = view.query;
-  if (explicit.filter && (view.filter !== 'current' || view.filter !== remembered.filter)) {
+  if (explicit.filter && (view.filter !== 'all' || view.filter !== remembered.filter)) {
     params.show = view.filter;
   }
-  if (explicit.sort && (view.sort !== 'title' || view.sort !== remembered.sort)) {
+  if (explicit.sort && (view.sort !== 'composer' || view.sort !== remembered.sort)) {
     params.sort = view.sort;
   }
   return params;
@@ -187,7 +193,7 @@ function matchRank(piece: PieceSummary, prefix: TitlePrefix, words: string[]): n
 }
 
 /** The server's loose collation: case, accents and width are ignored. */
-const collator = new Intl.Collator('und', { sensitivity: 'base' });
+const collator = new Intl.Collator('und', { sensitivity: 'base', numeric: true });
 
 type Order = (a: PieceSummary, b: PieceSummary) => number;
 

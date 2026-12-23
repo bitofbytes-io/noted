@@ -1,129 +1,85 @@
-@use './library-piece-row';
-
 :host {
-  display: contents;
-}
-
-.preview {
   display: block;
-  cursor: pointer;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  border-radius: 4px;
-  transition: transform 0.25s;
-}
-.preview:hover {
-  transform: translateY(-4px);
-}
-.preview[aria-pressed='true'] {
-  outline: 1px solid #b18c44;
-  outline-offset: 6px;
-}
-small {
-  font-size: 12px;
-  color: var(--ink-muted);
-  display: block;
-}
-.tome {
-  display: flex;
-  flex-direction: column;
-  justify-content: start;
-  align-items: stretch;
   min-width: 0;
-  padding: 0;
-  gap: 0;
+}
+.piece-row {
+  display: flex;
+  align-items: center;
+}
+button {
   border: 0;
-  position: relative;
-}
-.tome:hover,
-.tome:focus-visible {
   background: none;
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
 }
-.tome:focus-visible {
-  outline-offset: 9px;
+.open-piece {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-height: 62px;
+  min-width: 0;
+  padding: 5px 0;
 }
-.tome .piece-copy {
-  margin-top: 17px;
-  text-align: center;
-}
-.tome small.piece-note::before {
-  content: none;
-}
-.tome small {
-  margin-bottom: 5px;
-  letter-spacing: 0.05em;
-}
-.tome .preview[aria-pressed='true'] + .piece-copy small {
-  color: var(--green);
-  font-weight: 650;
-}
-.tome h2,
-.tome p {
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+.copy {
+  min-width: 0;
   overflow-wrap: anywhere;
 }
-.tome h2 {
-  font: 510 22px/1.12 var(--book);
-  letter-spacing: -0.025em;
-  margin: 4px 0 2px;
+strong {
+  display: block;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.01em;
 }
-.tome h2:hover {
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
+small {
+  display: block;
+  font-size: 15px;
+  color: #505050;
+  margin-top: 2px;
 }
-.tome p {
-  font-size: 13px;
+.ready {
+  --ring-ink: var(--red);
 }
-.tome .row-actions {
-  margin: auto 0 0;
-  padding-top: 4px;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0;
+.ready .readiness {
+  color: #b3210a;
+  font-weight: 700;
 }
-.tome .row-status select {
-  font-size: 12px;
-  padding: 0 16px 0 2px;
+strong svg {
+  width: 17px;
+  height: 17px;
+  vertical-align: -2px;
+  margin-left: 4px;
+  color: var(--red);
+  fill: currentColor;
 }
-.tome .row-status svg {
-  right: 0;
-}
-.tome .listen-action {
-  justify-content: center;
+.more {
+  flex: none;
   width: 44px;
-  padding: 0;
+  height: 46px;
+  display: grid;
+  place-items: center;
 }
-.tome .icon-button svg,
-.tome .listen-action svg {
-  width: 16px;
-  height: 16px;
-}
-@media (max-width: 450px) {
-  .tome h2 {
-    font-size: 20px;
-  }
-  .tome .row-status {
-    width: 100%;
-    justify-content: center;
-  }
-  .tome .row-status svg {
-    position: static;
-    transform: none;
-    align-self: center;
-  }
-  .tome .row-status select {
-    padding: 0 3px;
+@media (hover: hover) {
+  .open-piece:hover strong,
+  .more:hover {
+    color: var(--red);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .preview {
-    transition: none;
-  }
+.top {
+  background: #111;
+  color: white;
+  padding-left: 10px;
+  --ring-empty: #555;
+  --ring-ink: white;
+}
+.top .open-piece :is(strong, small) {
+  color: white;
+}
+mark {
+  color: inherit;
+  background: none;
+  text-decoration: underline 2px;
+  text-underline-offset: 3px;
 }

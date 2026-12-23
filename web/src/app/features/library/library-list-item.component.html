@@ -1,116 +1,54 @@
 <article
   class="piece-row"
-  [class.tome]="shelf()"
-  [class.missing-pdf]="!piece().pdf"
-  [class.continue-row]="continuing()"
-  tabindex="0"
-  (click)="open()"
-  (keydown.enter)="openFromKeyboard($event)"
-  (keydown)="rowKey($event)"
+  [class.top]="top()"
+  [attr.data-row]="piece().id"
+  [class.ready]="state()?.ready"
 >
   <button
-    type="button"
-    class="preview"
-    [attr.aria-pressed]="
-      studio.active()?.id === piece().id && (!store.searching() || studio.selected() === piece().id)
-    "
-    [attr.aria-label]="'Preview cover of ' + piece().title"
-    title="Preview on the stand"
-    (click)="$event.stopPropagation(); studio.preview(piece())"
+    class="open-piece"
+    [attr.aria-label]="label()"
+    (click)="opened.emit(piece())"
+    (keydown)="rowKey($event)"
   >
-    <app-cover [piece]="piece()" />
-  </button>
-  <div class="piece-copy">
-    @if (shelf() && piece().pdf && studio.active()?.id === piece().id && !store.searching()) {
-      <small>On the stand</small>
-    } @else if (piece().pdf; as pdf) {
-      <small>{{ pdf.pageCount }} {{ pdf.pageCount === 1 ? 'page' : 'pages' }}</small>
-    } @else if (shelf()) {
-      <small class="piece-note">No PDF yet</small>
-    }
-    <h2 [title]="piece().title">
-      @for (part of piece().title | matchParts: query(); track $index) {
-        @if (part.mark) {
-          <mark>{{ part.text }}</mark>
-        } @else {
-          <span>{{ part.text }}</span>
-        }
-      }
-    </h2>
-    <p>
-      @if (piece().composer) {
-        @for (part of piece().composer | matchParts: query(); track $index) {
+    <app-rings [value]="state()?.rings ?? 0" />
+    <span class="copy">
+      <strong>
+        @for (part of piece().title | matchParts: query(); track $index) {
           @if (part.mark) {
             <mark>{{ part.text }}</mark>
           } @else {
             <span>{{ part.text }}</span>
           }
         }
-      } @else {
-        Composer unknown
-      }
-      @if (continuing()) {
-        <span class="piece-note">
-          <strong class="continue-word">Continue</strong>, played
-          {{ lastUsedText(piece().lastPlayedAt) }}
-        </span>
-      } @else if (!piece().pdf && !shelf()) {
-        <span class="piece-note">No PDF yet</span>
-      } @else if (piece().pdf && showPlayed()) {
-        <span class="piece-note">{{ playedText(piece().lastPlayedAt) }}</span>
-      }
-    </p>
-  </div>
-  <div class="row-actions">
-    @if (piece().listeningUrl) {
-      <a
-        class="listen-action"
-        [href]="piece().listeningUrl"
-        target="_blank"
-        rel="noopener noreferrer"
-        [attr.aria-label]="'Listen to ' + piece().title + ' in a new tab'"
-        title="Listen in a new tab"
-        (click)="$event.stopPropagation()"
-        (keydown)="$event.stopPropagation()"
-      >
-        <svg lucideHeadphones aria-hidden="true"></svg>
-        @if (!shelf()) {
-          <span>Listen</span>
+        @if (piece().favorite) {
+          <svg lucideHeart aria-label="Favorite"></svg>
         }
-      </a>
-    }
-    <label class="row-status" (click)="$event.stopPropagation()">
-      <span class="sr-only">Status of {{ piece().title }}</span>
-      <select
-        [value]="piece().status"
-        (change)="changeStatus($any($event.target))"
-        (keydown)="$event.stopPropagation()"
-      >
-        @for (option of pieceStatuses; track option.value) {
-          <option [value]="option.value" [selected]="option.value === piece().status">
-            {{ option.label }}
-          </option>
-        }
-      </select>
-      <svg lucideChevronDown aria-hidden="true"></svg>
-    </label>
-    <button
-      class="icon-button"
-      type="button"
-      [attr.aria-label]="piece().favorite ? 'Remove from favorites' : 'Add to favorites'"
-      [title]="piece().favorite ? 'Remove from favorites' : 'Add to favorites'"
-      (click)="toggleFavorite($event)"
-    >
-      <svg lucideHeart [class.filled-heart]="piece().favorite" aria-hidden="true"></svg>
-    </button>
-    <button
-      class="icon-button"
-      type="button"
-      aria-label="Edit details"
-      title="Edit details"
-      (click)="edit($event)"
-    >
-      <svg lucidePencil aria-hidden="true"></svg>
-    </button>
-  </div>
+      </strong>
+      @if (subtitle(); as sub) {
+        <small>
+          @for (part of sub | matchParts: query(); track $index) {
+            @if (part.mark) {
+              <mark>{{ part.text }}</mark>
+            } @else {
+              <span>{{ part.text }}</span>
+            }
+          }
+        </small>
+      }
+      @if (!piece().pdf) {
+        <small>No PDF yet</small>
+      }
+      @if (state()?.text; as text) {
+        <small class="readiness">{{ text }}</small>
+      }
+    </span>
+  </button>
+  <button
+    class="more"
+    [attr.aria-label]="'Details for ' + piece().title"
+    aria-haspopup="dialog"
+    (click)="details.emit(piece())"
+  >
+    <svg lucideEllipsis></svg>
+  </button>
 </article>

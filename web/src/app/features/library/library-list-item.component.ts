@@ -1,72 +1,61 @@
-import {
-  Component,
-  ElementRef,
-  inject,
-  input,
-  output,
-  ChangeDetectionStrategy,
-} from '@angular/core';
-import { CoverComponent } from './moonrise/cover.component';
-import { StudioStore } from './moonrise/studio.store';
-import { LucideChevronDown, LucideHeadphones, LucideHeart, LucidePencil } from '@lucide/angular';
-import { PIECE_STATUSES, PieceSummary } from '../../core/models';
+import { Component, ElementRef, inject, input, output, computed } from '@angular/core';
+import { LucideHeart, LucideEllipsis } from '@lucide/angular';
+import { PieceSummary } from '../../core/models';
 import { libraryElement, libraryPieceRows, librarySearchInput } from './library-dom';
 import { LibraryStore } from './library.store';
-import { lastUsedText, playedText } from './library.utils';
+import { matchParts } from './library.utils';
 import { MatchPartsPipe } from './match-parts.pipe';
+import { RingsComponent } from './recital/rings.component';
 
-/** One library row, used by the list and by Continue, with the same actions. */
 @Component({
   selector: 'app-library-list-item',
-  imports: [
-    MatchPartsPipe,
-    LucideChevronDown,
-    CoverComponent,
-    LucideHeadphones,
-    LucideHeart,
-    LucidePencil,
-  ],
+  imports: [LucideHeart, LucideEllipsis, RingsComponent, MatchPartsPipe],
   templateUrl: './library-list-item.component.html',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './library-list-item.component.scss',
 })
 export class LibraryListItemComponent {
-  protected readonly store = inject(LibraryStore);
+  private readonly store = inject(LibraryStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly piece = input.required<PieceSummary>();
-  protected readonly studio = inject(StudioStore);
-  readonly shelf = input(false);
-  readonly continuing = input(false);
+  readonly top = input(false);
   readonly opened = output<PieceSummary>();
   readonly details = output<PieceSummary>();
   protected readonly query = this.store.query;
-  protected readonly showPlayed = this.store.showPlayed;
-  protected readonly pieceStatuses = PIECE_STATUSES;
-  protected readonly playedText = playedText;
-  protected readonly lastUsedText = lastUsedText;
-
-  protected open(): void {
-    this.opened.emit(this.piece());
-  }
-
-  protected openFromKeyboard(event: Event): void {
-    if (event.target === event.currentTarget) this.open();
-  }
-
-  protected edit(event: Event): void {
-    event.stopPropagation();
-    this.details.emit(this.piece());
-  }
-
-  protected toggleFavorite(event: Event): void {
-    event.stopPropagation();
-    void this.store.toggleFavorite(this.piece());
-  }
-
-  protected changeStatus(control: HTMLSelectElement): void {
-    void this.store.changeStatus(this.piece(), control);
-  }
-
+  protected readonly state = computed(() => this.store.stats().get(this.piece().id));
+  protected readonly subtitle = computed(() => {
+    const p = this.piece();
+    const alias =
+      this.store.searching() &&
+      p.aliases &&
+      matchParts(p.aliases, this.query()).some((part) => part.mark);
+    const info = alias
+      ? p.aliases
+      : this.store.searching() || this.store.sort() === 'composer'
+        ? p.opus || p.musicKey
+        : p.composer || 'Composer unknown';
+    const status =
+      p.status === 'playing'
+        ? ''
+        : info
+          ? p.status
+          : p.status === 'learning'
+            ? 'Learning'
+            : 'Shelved';
+    return [info, status].filter(Boolean).join(', ');
+  });
+  protected readonly label = computed(() => {
+    const p = this.piece();
+    return [
+      p.pdf ? 'Play ' + p.title : 'Edit ' + p.title,
+      p.composer,
+      p.favorite ? 'Favorite' : '',
+      this.subtitle(),
+      !p.pdf ? 'No PDF yet' : '',
+      this.state()?.text,
+    ]
+      .filter(Boolean)
+      .join(', ');
+  });
   /** Up and Down move between rows, Up from the first back to the search; Escape clears it. */
   protected rowKey(event: KeyboardEvent): void {
     const root = libraryElement(this.host.nativeElement);

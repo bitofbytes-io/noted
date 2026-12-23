@@ -1,4 +1,7 @@
 import { Injectable, OnDestroy, computed, effect, inject, signal, untracked } from '@angular/core';
+import { PracticeService, localDate } from '../../core/practice.service';
+import { calendarDay, daysSince, readiness, readinessText } from './recital/readiness';
+import { groupPieces } from './recital/groups';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
   Subject,
@@ -7,7 +10,6 @@ import {
   defer,
   finalize,
   firstValueFrom,
-  forkJoin,
   map,
   of,
   switchMap,
@@ -29,21 +31,17 @@ import {
   LibraryView,
   filterAndSort,
   paramsOfView,
-  summaryOf,
+  recitalFilter,
+  recitalSort,
   viewFromParams,
 } from './library.utils';
 
-/** The whole library, and the piece to continue whatever the filter. */
-type PieceLoadResult =
-  { pieces: PieceSummary[]; continued: PieceSummary | null } | { error: unknown };
-
+type PieceLoadResult = { pieces: PieceSummary[] } | { error: unknown };
 /** One row's status saves: the latest choice, the last saved status, and the save queue. */
 interface StatusSave {
   latest: PieceStatus;
   saved: PieceStatus;
   queue: Promise<void>;
-  /** The row's select, reset directly on failure: a fast failure leaves no binding change. */
-  control: HTMLSelectElement;
 }
 
 /**
@@ -61,12 +59,12 @@ export class LibraryStore implements OnDestroy {
   readonly allPieces = signal<PieceSummary[]>([]);
   readonly query = signal(this.addressed.query ?? '');
   /** Opens on the address's filter, or else the one this user last chose, on any device. */
-  readonly filter = signal<LibraryFilter>(this.addressed.filter ?? 'current');
-  /** Opens on the address's sort, or else the one this user last chose; new users get Title. */
-  readonly sort = signal<LibrarySort>(this.addressed.sort ?? 'title');
+  readonly filter = signal<LibraryFilter>(this.addressed.filter ?? 'all');
+  /** Opens on the address's sort, or else the one this user last chose; new users get Composers. */
+  readonly sort = signal<LibrarySort>(this.addressed.sort ?? 'composer');
   /** The filter and sort the library opens on without them in the address. */
-  private readonly rememberedFilter = signal<LibraryFilter>('current');
-  private readonly rememberedSort = signal<LibrarySort>('title');
+  private readonly rememberedFilter = signal<LibraryFilter>('all');
+  private readonly rememberedSort = signal<LibrarySort>('composer');
   /** Punctuation alone folds to no search, as on the server. */
   readonly searching = computed(() => !!fold(this.query()));
   /** The pieces matching the search and filter, in order: filtered here on every keystroke. */
@@ -77,34 +75,64 @@ export class LibraryStore implements OnDestroy {
       sort: this.sort(),
     }),
   );
-  /** Played lines belong to the sorts that order by them. */
-  readonly showPlayed = computed(() => this.sort() === 'recent' || this.sort() === 'fresh');
-  /**
-   * The piece played most recently (in the last two weeks) from the whole
-   * library, whatever the filter. It is offered only while Recently played is
-   * the sort and the search is empty: any other sort keeps its own order, so
-   * opening a piece and coming back cannot pull it to the top. Its row has the
-   * usual actions, so it leaves the list below rather than showing twice.
-   */
-  private readonly offered = signal<PieceSummary | null>(null);
-  readonly continued = computed(() => {
-    const row = this.offered();
-    if (this.searching() || this.sort() !== 'recent' || !row) return null;
-    return this.allPieces().find((piece) => piece.id === row.id) ?? row;
-  });
-  readonly listed = computed(() => {
-    const continued = this.continued();
-    const pieces = this.visible();
-    return continued ? pieces.filter((piece) => piece.id !== continued.id) : pieces;
-  });
-  /** The default view is empty, but the binder is not: every piece is shelved. */
-  readonly onlyShelved = computed(
+  readonly listed = this.visible;
+  readonly today = signal(calendarDay(new Date()));
+  readonly stats = computed(
     () =>
-      this.filter() === 'current' &&
-      !this.searching() &&
-      this.allPieces().length > 0 &&
-      this.allPieces().every((piece) => piece.status === 'shelved'),
+      new Map(
+        this.allPieces().map((piece) => {
+          const state = readiness(
+            (piece.practiceDays ?? []).map((day) => daysSince(day, this.today())),
+          );
+          return [
+            piece.id,
+            {
+              ...state,
+              text: readinessText(
+                state,
+                this.today(),
+                !!piece.lastPlayedAt,
+                piece.practiceCount ?? 0,
+              ),
+            },
+          ];
+        }),
+      ),
   );
+  readonly recents = computed(() => {
+    if (this.searching() || this.filter() !== 'all' || this.sort() === 'recent') return [];
+    return this.allPieces()
+      .filter((p) => p.pdf && p.lastPlayedAt)
+      .sort((a, b) => Date.parse(b.lastPlayedAt!) - Date.parse(a.lastPlayedAt!))
+      .slice(0, 6);
+  });
+  readonly ready = computed(() =>
+    this.allPieces()
+      .filter((p) => p.pdf && this.stats().get(p.id)?.ready)
+      .sort((a, b) => this.stats().get(b.id)!.score - this.stats().get(a.id)!.score),
+  );
+  readonly groups = computed(() =>
+    groupPieces(this.visible(), this.searching() ? 'composer' : this.sort(), this.today()),
+  );
+  readonly counts = computed(() => {
+    const pieces = this.allPieces();
+    return {
+      all: pieces.length,
+      learning: pieces.filter((p) => p.status === 'learning').length,
+      favorites: pieces.filter((p) => p.favorite).length,
+      shelved: pieces.filter((p) => p.status === 'shelved').length,
+    };
+  });
+  readonly newPractice = signal<string | null>(null);
+  private readonly practice = inject(PracticeService);
+  private destroyed = false;
+  private async initialLoad() {
+    const earned = await this.practice.take();
+    if (this.destroyed) return;
+    this.newPractice.set(earned);
+    await this.load();
+  }
+
   /** Until the library and the remembered filter and sort have both arrived. */
   private readonly listedOnce = signal(false);
   private readonly preferencesSettled = signal(false);
@@ -139,15 +167,8 @@ export class LibraryStore implements OnDestroy {
       .pipe(
         // A newer load replaces an older one still running.
         switchMap((complete) =>
-          forkJoin({
-            pieces: defer(() => this.api.pieceSummaries()),
-            // The library stays usable if Continue is unavailable.
-            continued: defer(() => this.api.continuePiece()).pipe(catchError(() => of(null))),
-          }).pipe(
-            map(({ pieces, continued }): PieceLoadResult => ({
-              pieces,
-              continued: continued && summaryOf(continued),
-            })),
+          defer(() => this.api.pieceSummaries()).pipe(
+            map((pieces): PieceLoadResult => ({ pieces })),
             catchError((error: unknown) => of<PieceLoadResult>({ error })),
             finalize(complete),
           ),
@@ -156,7 +177,6 @@ export class LibraryStore implements OnDestroy {
       .subscribe((result) => {
         if ('pieces' in result) {
           this.allPieces.set(result.pieces);
-          this.offered.set(result.continued);
         } else {
           this.error.set(errorMessage(result.error));
         }
@@ -173,10 +193,11 @@ export class LibraryStore implements OnDestroy {
       untracked(() => this.writeAddress(params));
     });
     this.loadPreferences();
-    void this.load();
+    void this.initialLoad();
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
     this.pieceLoadSubscription.unsubscribe();
     this.pieceLoadRequests.complete();
   }
@@ -211,6 +232,33 @@ export class LibraryStore implements OnDestroy {
     await this.remember({ librarySort: sort });
   }
 
+  async togglePractice(piece: PieceSummary): Promise<boolean> {
+    const date = localDate();
+    const undo = piece.practiceDays?.includes(date);
+    this.error.set('');
+    try {
+      const created = undo
+        ? await firstValueFrom(this.api.undoPractice(piece.id, date))
+        : await firstValueFrom(this.api.recordPractice(piece.id, date));
+      this.today.set(calendarDay(new Date()));
+      if (!undo && !created) {
+        await this.load();
+        return false;
+      }
+      const previous = piece.practiceDays ?? [];
+      this.updateRow(piece.id, {
+        practiceCount: Math.max(0, (piece.practiceCount ?? 0) + (undo ? -1 : 1)),
+        practiceDays: undo
+          ? previous.filter((d) => d !== date)
+          : [date, ...previous].sort().reverse(),
+      });
+      return !!created;
+    } catch (error) {
+      this.error.set(errorMessage(error));
+      return false;
+    }
+  }
+
   async toggleFavorite(piece: PieceSummary): Promise<void> {
     try {
       const updated = await firstValueFrom(
@@ -229,17 +277,15 @@ export class LibraryStore implements OnDestroy {
    * that no longer fits the filter leaves the list at once; Continue spans the
    * whole library, so its row stays.
    */
-  async changeStatus(piece: PieceSummary, control: HTMLSelectElement): Promise<void> {
-    const status = control.value as PieceStatus;
+  async changeStatus(piece: PieceSummary, status: PieceStatus): Promise<void> {
     if (status === piece.status) return;
     const pending = this.statusSaves.get(piece.id) ?? {
       latest: status,
       saved: piece.status,
       queue: Promise.resolve(),
-      control,
     };
     pending.latest = status;
-    pending.control = control;
+
     this.statusSaves.set(piece.id, pending);
     this.updateRow(piece.id, { status });
     const done = pending.queue.then(() => this.saveStatus(piece.id, status, pending));
@@ -268,7 +314,11 @@ export class LibraryStore implements OnDestroy {
   /** Loads the remembered filter and sort; a first-time user gets the defaults. */
   private loadPreferences(): void {
     this.api.preferences().subscribe({
-      next: (preferences) => {
+      next: (saved) => {
+        const preferences = {
+          libraryFilter: recitalFilter(saved.libraryFilter),
+          librarySort: recitalSort(saved.librarySort),
+        };
         if (LIBRARY_FILTERS.some((option) => option.value === preferences.libraryFilter)) {
           // A choice that has already been saved wins over a slower read of the old one.
           if (!this.filterChosen) {
@@ -330,7 +380,6 @@ export class LibraryStore implements OnDestroy {
       if (pending.latest !== status) return;
       this.error.set(errorMessage(error));
       this.updateRow(id, { status: pending.saved });
-      pending.control.value = pending.saved;
     }
   }
 
@@ -338,7 +387,6 @@ export class LibraryStore implements OnDestroy {
   private updateRow(id: string, change: Partial<PieceSummary>): void {
     const update = (row: PieceSummary) => (row.id === id ? { ...row, ...change } : row);
     this.allPieces.update((pieces) => pieces.map(update));
-    this.offered.update((row) => row && update(row));
   }
 }
 

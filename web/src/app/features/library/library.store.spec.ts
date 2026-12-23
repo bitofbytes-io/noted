@@ -45,7 +45,7 @@ describe('LibraryStore', () => {
   it('cancels a superseded load and keeps the newer rows', async () => {
     const stale = new Subject<PieceSummary[]>();
     const { api, store } = setup(of({}), stale);
-    expect(stale.observed).toBe(true);
+    await vi.waitFor(() => expect(stale.observed).toBe(true));
 
     const latest = new Subject<PieceSummary[]>();
     api.pieceSummaries.mockReturnValueOnce(latest);
@@ -64,15 +64,15 @@ describe('LibraryStore', () => {
   it('filters the loaded library as the query changes, without asking the server again', async () => {
     const { api, store } = setup(of({ libraryFilter: 'current', librarySort: 'title' }));
     await vi.waitFor(() => expect(store.loading()).toBe(false));
-    expect(store.visible().map((piece) => piece.id)).toEqual(['humoresque']);
+    expect(store.visible().map((piece) => piece.id)).toEqual(['shelved', 'humoresque']);
 
     store.query.set('satie');
     expect(store.searching()).toBe(true);
     expect(store.visible().map((piece) => piece.id)).toEqual(['shelved']);
-    // Punctuation alone is not a search, so the shelved piece leaves the default view.
+    // Punctuation alone is not a search, so all pieces return.
     store.query.set(' % ');
     expect(store.searching()).toBe(false);
-    expect(store.visible().map((piece) => piece.id)).toEqual(['humoresque']);
+    expect(store.visible().map((piece) => piece.id)).toEqual(['shelved', 'humoresque']);
     expect(api.pieceSummaries).toHaveBeenCalledTimes(1);
   });
 
