@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiService } from './api.service';
 
 describe('ApiService IMSLP search', () => {
@@ -116,4 +116,24 @@ describe('ApiService shortcut token', () => {
     await removed;
     http.verify();
   });
+});
+
+it('sends a keepalive practice write and distinguishes a repeat', async () => {
+  TestBed.configureTestingModule({ providers: [provideHttpClient()] });
+  const api = TestBed.inject(ApiService);
+  const request = vi.spyOn(globalThis, 'fetch');
+  try {
+    for (const status of [201, 200, 403]) {
+      request.mockResolvedValueOnce(new Response(null, { status }));
+      const result = firstValueFrom(api.recordPractice('score', '2026-12-23'));
+      if (status === 403) await expect(result).rejects.toMatchObject({ status });
+      else await expect(result).resolves.toBe(status === 201);
+    }
+    expect(request).toHaveBeenCalledWith(
+      '/api/pieces/score/practices/2026-12-23',
+      expect.objectContaining({ keepalive: true, method: 'PUT', mode: 'same-origin' }),
+    );
+  } finally {
+    request.mockRestore();
+  }
 });
