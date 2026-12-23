@@ -40,7 +40,10 @@ they remain in git history as historical context only.
   token, one route; each shared PDF creates a new draft; the signed template
   is served at `/send-to-noted.shortcut`).
   The tool proof was manually approved before app implementation.
-- Practice, lessons, OMR, MusicXML, playback, annotations, direct IMSLP
+- Recital counts one practice per piece per local day on a successful score
+  open, with manual mark and undo. Practice days are private to the piece owner.
+  Readiness and paintings reflect these dates only.
+- Time tracking, lessons, OMR, MusicXML, playback, annotations, direct IMSLP
   download automation, curved-page correction, photo stitching, sharing, and
   offline mode remain deferred.
 

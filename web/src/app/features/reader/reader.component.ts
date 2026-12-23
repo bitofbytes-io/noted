@@ -122,6 +122,10 @@ export class ReaderComponent implements AfterViewInit, OnDestroy {
     halfShown: () => this.layout.halfShown(),
     setHalfShift: (shift) => this.layout.halfShift.set(shift),
     requestRender: () => this.scheduleRender(),
+    scoreShown: () => {
+      if (!this.destroyed && !this.error() && !this.loading())
+        this.leavePractice ??= this.practice.opened(this.pieceId);
+    },
   });
   private readonly autoScroll = new AutoScroll({
     running: () => this.mode() === 'scroll' && !this.paused() && !this.destroyed,
@@ -209,8 +213,6 @@ export class ReaderComponent implements AfterViewInit, OnDestroy {
         const metrics = await this.pdf.load(piece.pdf.contentUrl);
         if (this.destroyed) return;
         this.metrics.set(metrics);
-        // A successful open counts once. Reloading or turning pages adds no time or activity.
-        this.leavePractice ??= this.practice.opened(this.pieceId);
         this.currentPage.set(clamp(Math.round(state.lastPage), 1, metrics.length));
         this.layout.halfTurned.set(false);
         this.loading.set(false);

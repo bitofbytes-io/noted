@@ -16,6 +16,18 @@ it.each(['page', 'scroll'] as const)(
     const practice = TestBed.inject(PracticeService);
     vi.spyOn(Reflect.get(reader, 'pdf'), 'load').mockResolvedValue(pageMetrics(3));
     fixture.detectChanges();
+    await vi.waitFor(() => expect(Reflect.get(reader, 'loading')()).toBe(false));
+    fixture.detectChanges();
+    expect(api.recordPractice).not.toHaveBeenCalled();
+    vi.spyOn(Reflect.get(reader, 'pdf'), 'renderPage').mockResolvedValue(undefined);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 500, 600),
+    );
+    await Reflect.get(reader, 'renderer').renderVisible();
+    vi.restoreAllMocks();
     await vi.waitFor(() => expect(api.recordPractice).toHaveBeenCalledWith('piece', localDate()));
     expect(Reflect.get(reader, 'error')()).toBe('');
     reader.turnPage(1);
@@ -35,6 +47,20 @@ it('does not count an unreadable score', async () => {
   );
   fixture.detectChanges();
   await vi.waitFor(() => expect(Reflect.get(fixture.componentInstance, 'error')()).toBeTruthy());
+  fixture.destroy();
+  expect(api.recordPractice).not.toHaveBeenCalled();
+  vi.unstubAllGlobals();
+});
+it('does not count a failed first render after the PDF metadata loaded', async () => {
+  const api = readerApi(initialReaderState);
+  const fixture = mountReader(api);
+  const reader = fixture.componentInstance;
+  vi.spyOn(Reflect.get(reader, 'pdf'), 'load').mockResolvedValue(pageMetrics(1));
+  vi.spyOn(Reflect.get(reader, 'pdf'), 'renderPage').mockRejectedValue(Error('render failed'));
+  fixture.detectChanges();
+  await vi.waitFor(() => expect(Reflect.get(reader, 'loading')()).toBe(false));
+  fixture.detectChanges();
+  await expect(Reflect.get(reader, 'renderer').renderVisible()).rejects.toThrow('render failed');
   fixture.destroy();
   expect(api.recordPractice).not.toHaveBeenCalled();
   vi.unstubAllGlobals();

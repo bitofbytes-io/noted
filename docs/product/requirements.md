@@ -189,6 +189,16 @@ can recompute stale keys when it reads a piece with a changed composer.
   shares BND-042's per-device local-storage setting; nothing is sent to the
   server.
 
+### Recital practice days
+
+- BND-044: Opening a score counts as practice when a visible page renders.
+  Record the browser's local calendar date immediately, once per piece per
+  day, without measuring duration. Crossing midnight by itself adds nothing.
+  Manual mark and undo use the same dates. Reopening after undo can count again.
+  Practice dates belong to the piece owner, survive PDF replacement and are
+  removed with the piece. Include them in both export formats. Never infer
+  history from reader state or change that state when marking a day.
+
 ### Quality and operations
 
 - BND-030: The Moonrise library has shelf and list views. Every existing and
@@ -206,7 +216,7 @@ can recompute stale keys when it reads a piece with a changed composer.
 
 ## Deferred
 
-Practice tracking, weekly summaries, learning, OMR, MusicXML,
+Practice timers, weekly summaries, learning, OMR, MusicXML,
 synthesized or in-app/reference playback, playback synchronization, annotations,
 IMSLP fetching, photo stitching, sharing, and offline mode are not part of v1.
 
