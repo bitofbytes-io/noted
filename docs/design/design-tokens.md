@@ -55,7 +55,9 @@ with an ellipsis.
 
 | Token | Value |
 | --- | --- |
-| `--space-1…7` | `4, 8, 12, 16, 24, 40, 64px` |
+| `--space-1` | `4px` |
+| `--space-3` | `12px` |
+| `--space-5` | `24px` |
 | `--page-max-wide` | `1100px` |
 | `--page-pad` | `clamp(20px, 5vw, 48px)` |
 | `--tap-min` | `44px` |
