@@ -1,8 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { getDocument, PDFDocumentLoadingTask } from 'pdfjs-dist';
-import { PdfDocument } from './pdf-document.service';
-
-vi.mock('pdfjs-dist', () => ({ GlobalWorkerOptions: {}, getDocument: vi.fn() }));
+import { PdfDocument, pdfLoadOptions } from './pdf-document.service';
 
 function fakeDocument() {
   const renders: { finish: () => void; cancel: ReturnType<typeof vi.fn> }[] = [];
@@ -39,18 +36,9 @@ describe('PdfDocument', () => {
     [8 * 1024 * 1024, true],
     [8 * 1024 * 1024 + 1, false],
     [0, false],
-  ] as const)(
-    'chooses range loading based on the score size (%i bytes)',
-    async (size, disableRange) => {
-      vi.mocked(getDocument).mockReturnValueOnce({
-        promise: Promise.resolve(fakeDocument().document),
-      } as unknown as PDFDocumentLoadingTask);
-      await new PdfDocument().load('/score.pdf', size);
-      expect(getDocument).toHaveBeenLastCalledWith(
-        expect.objectContaining({ url: '/score.pdf', disableRange }),
-      );
-    },
-  );
+  ] as const)('chooses range loading based on the score size (%i bytes)', (size, disableRange) => {
+    expect(pdfLoadOptions('/score.pdf', size)).toMatchObject({ url: '/score.pdf', disableRange });
+  });
 
   it('shares an identical in-flight render instead of restarting it', async () => {
     const pdf = new PdfDocument();
