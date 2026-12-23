@@ -247,8 +247,7 @@ h3 {
   margin: 0 0 18px;
 }
 
-.field > span:first-child,
-.field-label {
+.field > span:first-child {
   font-size: var(--text-meta);
   font-weight: 600;
   color: var(--ink);
