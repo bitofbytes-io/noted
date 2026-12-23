@@ -20,7 +20,7 @@ func TestIntegrationComposers(t *testing.T) {
 	other := integrationOwner(t, ctx, pool)
 	create := func(user, name string) Piece {
 		t.Helper()
-		p, err := service.CreatePiece(ctx, user, PieceInput{Title: "Exercise " + name, Composer: name, Aliases: "Nickname", Notes: "Keep notes", Opus: "Op. 10", MusicKey: "C♯ minor"})
+		p, err := service.CreatePiece(ctx, user, PieceInput{Title: "Exercise", Composer: name, Aliases: "Nickname", Notes: "Keep notes", Opus: "Op. 10", MusicKey: "C♯ minor"})
 		if err != nil {
 			t.Fatal(err)
 		}
