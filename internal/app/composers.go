@@ -6,17 +6,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"slices"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 )
-
-const composerKeyVersion = 1
-const composerRepairBatch = 250
 
 var ErrComposerChanged = errors.New("composer selection changed; review a fresh preview before merging")
 
@@ -45,9 +40,9 @@ type ComposerPreview struct {
 }
 
 // ListComposers preserves each exact display spelling, including the unnamed
-// group. Old replicas can leave keys stale at any time during rollout.
+// group.
 func (s *Service) ListComposers(ctx context.Context, owner string) ([]ComposerEntry, error) {
-	rows, err := s.pool.Query(ctx, `SELECT p.id,p.title,p.composer,p.composer_sort,p.composer_sort_source,p.composer_sort_version,
+	rows, err := s.pool.Query(ctx, `SELECT p.id,p.title,p.composer,
  EXISTS(SELECT 1 FROM piece_pdfs f WHERE f.piece_id=p.id) FROM pieces p WHERE p.user_id=$1
  ORDER BY lower(p.title),p.id`, owner)
 	if err != nil {
@@ -58,16 +53,12 @@ func (s *Service) ListComposers(ctx context.Context, owner string) ([]ComposerEn
 	indexes := map[string]int{}
 	for rows.Next() {
 		var p ComposerPiece
-		var key, source string
-		var version int
-		if err := rows.Scan(&p.ID, &p.Title, &p.Composer, &key, &source, &version, &p.HasPDF); err != nil {
+		if err := rows.Scan(&p.ID, &p.Title, &p.Composer, &p.HasPDF); err != nil {
 			return nil, err
-		}
-		if version != composerKeyVersion || source != p.Composer {
-			key = composerSortKey(p.Composer)
 		}
 		i, ok := indexes[p.Composer]
 		if !ok {
+			key := composerSortKey(p.Composer)
 			group, _, _ := strings.Cut(key, " ")
 			i = len(entries)
 			indexes[p.Composer] = i
@@ -92,71 +83,6 @@ func (s *Service) ListComposers(ctx context.Context, owner string) ([]ComposerEn
 		return strings.Compare(a.Name, b.Name)
 	})
 	return entries, nil
-}
-
-// RepairComposerKeys repairs at most one batch per transaction. Row locks skip
-// concurrent repairers, while the source comparison also protects newer writes.
-// Repair touches only derived columns: never a display value or updated_at.
-func (s *Service) RepairComposerKeys(ctx context.Context) (int, error) {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return 0, err
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck // Best-effort transaction cleanup, including committed transactions.
-	rows, err := tx.Query(ctx, `SELECT id,composer FROM pieces WHERE composer_sort_version<>$1 OR composer_sort_source<>composer
- ORDER BY id LIMIT $2 FOR UPDATE SKIP LOCKED`, composerKeyVersion, composerRepairBatch)
-	if err != nil {
-		return 0, err
-	}
-	type stale struct{ id, name string }
-	batch := []stale{}
-	for rows.Next() {
-		var p stale
-		if err := rows.Scan(&p.id, &p.name); err != nil {
-			rows.Close()
-			return 0, err
-		}
-		batch = append(batch, p)
-	}
-	err = rows.Err()
-	rows.Close()
-	if err != nil {
-		return 0, err
-	}
-	for _, p := range batch {
-		if _, err := tx.Exec(ctx, `UPDATE pieces SET composer_sort=$3,composer_sort_source=$2,composer_sort_version=$4 WHERE id=$1 AND composer=$2`, p.id, p.name, composerSortKey(p.name), composerKeyVersion); err != nil {
-			return 0, err
-		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return 0, err
-	}
-	return len(batch), nil
-}
-
-// Each batch has a short deadline. The next batch resumes after interruption;
-// periodic passes repair writes made by old replicas after startup too.
-func (s *Service) RunComposerRepair(ctx context.Context) {
-	delay := time.Duration(0)
-	for {
-		timer := time.NewTimer(delay)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return
-		case <-timer.C:
-		}
-		batchCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		count, err := s.RepairComposerKeys(batchCtx)
-		cancel()
-		delay = time.Minute
-		if err != nil && ctx.Err() == nil {
-			slog.Warn("Composer key repair failed")
-		}
-		if err == nil && count == composerRepairBatch {
-			delay = time.Second
-		}
-	}
 }
 
 func validateComposerMerge(input ComposerMerge) (ComposerMerge, error) {
@@ -270,7 +196,7 @@ func (s *Service) MergeComposers(ctx context.Context, owner string, input Compos
 			return ComposerPreview{}, err
 		}
 		metadata.Composer = input.Target
-		if _, err := tx.Exec(ctx, `UPDATE pieces SET composer=$3,composer_sort=$4,composer_sort_source=$3,composer_sort_version=$5,search_text=$6,updated_at=now() WHERE id=$1 AND user_id=$2`, p.ID, owner, input.Target, composerSortKey(input.Target), composerKeyVersion, searchText(metadata)); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE pieces SET composer=$3,search_text=$4,updated_at=now() WHERE id=$1 AND user_id=$2`, p.ID, owner, input.Target, searchText(metadata)); err != nil {
 			return ComposerPreview{}, err
 		}
 	}

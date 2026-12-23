@@ -26,92 +26,38 @@ func TestIntegrationComposers(t *testing.T) {
 		}
 		return p
 	}
-	first := create(owner, "Chopin")
+	first := create(owner, "Frédéric Chopin")
 	second := create(owner, "Chopin, Frédéric")
-	foreign := create(other, "Chopin")
+	foreign := create(other, "Chopin, Frédéric")
 	create(owner, "C. P. E. Bach")
 	create(owner, "J. S. Bach")
 	create(owner, "")
-	assertKey := func(id, name string) {
-		t.Helper()
-		var key, source string
-		var version int
-		if err := pool.QueryRow(ctx, `SELECT composer_sort,composer_sort_source,composer_sort_version FROM pieces WHERE id=$1`, id).Scan(&key, &source, &version); err != nil {
-			t.Fatal(err)
-		}
-		if key != composerSortKey(name) || source != name || version != 1 {
-			t.Fatalf("key for %q: %q %q %d", name, key, source, version)
-		}
-	}
-	assertKey(first.ID, "Chopin")
-	assertKey(second.ID, "Chopin, Frédéric")
-	// Simulate both pre-migration rows and an old replica writing after repair.
-	if _, err := pool.Exec(ctx, `UPDATE pieces SET composer_sort='',composer_sort_source='',composer_sort_version=0 WHERE user_id=$1`, owner); err != nil {
-		t.Fatal(err)
-	}
-	var before time.Time
-	if err := pool.QueryRow(ctx, `SELECT updated_at FROM pieces WHERE id=$1`, first.ID).Scan(&before); err != nil {
-		t.Fatal(err)
-	}
 	entries, err := service.ListComposers(ctx, owner)
 	if err != nil {
 		t.Fatal(err)
 	}
-	bach := 0
-	for _, e := range entries {
-		if e.Name == "Chopin" && (e.Count != 1 || e.Key != "chopin") {
-			t.Fatal("foreign count or stale key", e)
-		}
-		if e.Group == "bach" {
-			bach++
-		}
+	// Equal keys keep distinct spellings in name order. Unknown comes last.
+	want := []struct{ name, key, group string }{
+		{"C. P. E. Bach", "bach c p e", "bach"},
+		{"J. S. Bach", "bach j s", "bach"},
+		{"Chopin, Frédéric", "chopin frederic", "chopin"},
+		{"Frédéric Chopin", "chopin frederic", "chopin"},
+		{"", "", ""},
 	}
-	if len(entries) != 5 || bach != 2 {
-		t.Fatal("distinct spellings/grouping", entries)
+	if len(entries) != len(want) {
+		t.Fatal("distinct spellings", entries)
 	}
-	// Concurrent repairers may divide the batch; neither may corrupt a key.
-	var wg sync.WaitGroup
-	for range 2 {
-		wg.Go(func() {
-			if _, err := service.RepairComposerKeys(ctx); err != nil {
-				t.Error(err)
-			}
-		})
-	}
-	wg.Wait()
-	assertKey(first.ID, "Chopin")
-	if _, err := service.RepairComposerKeys(ctx); err != nil {
-		t.Fatal("repeat repair failed", err)
-	}
-	var after time.Time
-	if err := pool.QueryRow(ctx, `SELECT updated_at FROM pieces WHERE id=$1`, first.ID).Scan(&after); err != nil || !before.Equal(after) {
-		t.Fatal("derived repair changed modified time", err)
-	}
-	if _, err := pool.Exec(ctx, `UPDATE pieces SET composer='Frédéric Chopin' WHERE id=$1`, first.ID); err != nil {
-		t.Fatal(err)
-	}
-	entries, err = service.ListComposers(ctx, owner)
-	if err != nil {
-		t.Fatal(err)
-	}
-	found := false
-	for _, e := range entries {
-		if e.Name == "Frédéric Chopin" {
-			found = e.Key == "chopin frederic" && e.Group == "chopin"
+	for i, w := range want {
+		e := entries[i]
+		if e.Name != w.name || e.Key != w.key || e.Group != w.group || e.Count != 1 || len(e.Pieces) != 1 {
+			t.Fatalf("composer %d: got %+v, want one piece under %+v", i, e, w)
 		}
 	}
-	if !found {
-		t.Fatal("old-writer stale key not repaired on read")
-	}
-	if _, err := service.RepairComposerKeys(ctx); err != nil {
-		t.Fatal(err)
-	}
-	assertKey(first.ID, "Frédéric Chopin")
+
 	name := "Chopin"
 	if _, err := service.UpdatePiece(ctx, owner, first.ID, PiecePatch{Composer: &name}); err != nil {
 		t.Fatal(err)
 	}
-	assertKey(first.ID, name)
 
 	input := ComposerMerge{Spellings: []string{"Chopin", "Chopin, Frédéric"}, Target: "Frédéric Chopin"}
 	preview, err := service.PreviewComposerMerge(ctx, owner, input)
@@ -162,7 +108,6 @@ func TestIntegrationComposers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertKey(first.ID, "Chopin")
 	state, err := service.GetReaderState(ctx, owner, first.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -204,7 +149,17 @@ func TestIntegrationComposers(t *testing.T) {
 		if err != nil || p.Composer != input.Target || p.Aliases != "Nickname" || p.Notes != "Keep notes" || p.Opus != "Op. 10" || p.MusicKey != "C♯ minor" {
 			t.Fatal("merge changed unrelated metadata", p, err)
 		}
-		assertKey(id, input.Target)
+	}
+	entries, err = service.ListComposers(ctx, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 5 {
+		t.Fatal("unexpected composer list after merge", entries)
+	}
+	merged := entries[2]
+	if merged.Name != input.Target || merged.Key != "chopin frederic" || merged.Group != "chopin" || merged.Count != 2 || len(merged.Pieces) != 2 {
+		t.Fatal("merged composer", merged)
 	}
 	p, err := service.GetPiece(ctx, owner, first.ID)
 	if err != nil || p.PDF.ChecksumSHA256 != saved.PDF.ChecksumSHA256 {
@@ -215,7 +170,7 @@ func TestIntegrationComposers(t *testing.T) {
 		t.Fatal("merge changed reader state", err)
 	}
 	foreignAfter, err := service.GetPiece(ctx, other, foreign.ID)
-	if err != nil || foreignAfter.Composer != "Chopin" {
+	if err != nil || foreignAfter.Composer != "Chopin, Frédéric" {
 		t.Fatal("merge touched foreign piece", err)
 	}
 	summaries, err := service.ListPieceSummaries(ctx, owner, ListOptions{Sort: SortTitle})
@@ -256,51 +211,6 @@ func TestIntegrationComposers(t *testing.T) {
 		if err != nil || piece.Composer != want {
 			t.Fatal("legacy merge changed wrong identity", piece.Composer, want, err)
 		}
-	}
-
-}
-
-func TestIntegrationComposerRepairBatches(t *testing.T) {
-	ctx, pool := IntegrationPool(t, 30*time.Second, 0)
-	owner := integrationOwner(t, ctx, pool)
-	other := integrationOwner(t, ctx, pool)
-	// Include another owner's stale rows: repair is global and needs more than two batches.
-	for _, user := range []string{owner, other} {
-		for range composerRepairBatch + 1 {
-			if _, err := pool.Exec(ctx, `INSERT INTO pieces(id,user_id,title,composer) VALUES($1,$2,'Old writer','Chopin, Frédéric')`, uuid.NewString(), user); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	service := NewService(pool, nil)
-	canceled, stop := context.WithCancel(ctx)
-	stop()
-	if _, err := service.RepairComposerKeys(canceled); err == nil {
-		t.Fatal("canceled repair succeeded")
-	}
-	count, err := service.RepairComposerKeys(ctx)
-	if err != nil || count != composerRepairBatch {
-		t.Fatal("repair was not bounded", count, err)
-	}
-	// A new instance resumes until the global backlog drains, bounded by ctx.
-	resumed := NewService(pool, nil)
-	total := 0
-	for {
-		count, err = resumed.RepairComposerKeys(ctx)
-		if err != nil || count < 0 || count > composerRepairBatch {
-			t.Fatal("repair did not resume within the batch bound", count, err)
-		}
-		if count == 0 {
-			break
-		}
-		total += count
-	}
-	if total < composerRepairBatch+2 {
-		t.Fatal("remaining owner and unrelated rows were not repaired", total)
-	}
-	var bad int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM pieces WHERE user_id=$1 AND (composer_sort<>'chopin frederic' OR composer_sort_source<>composer OR composer_sort_version<>1)`, owner).Scan(&bad); err != nil || bad != 0 {
-		t.Fatal("incorrect repaired keys", bad, err)
 	}
 }
 
