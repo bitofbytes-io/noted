@@ -1,7 +1,8 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { AppearanceChange } from './appearance';
 import { Injectable, inject } from '@angular/core';
-import { Observable, catchError, map, of, throwError } from 'rxjs';
+import { SessionExpiryEvents } from './session-expiry.interceptor';
+import { Observable, defer, catchError, map, of, throwError } from 'rxjs';
 import {
   LibraryFilter,
   ComposerEntry,
@@ -22,6 +23,7 @@ import {
 
 @Injectable({ providedIn: 'root' })
 export class ApiService {
+  private readonly expiry = inject(SessionExpiryEvents);
   private readonly http = inject(HttpClient);
 
   /** The per-user limit answers 429; callers see it as the `throttled` status. */
@@ -40,13 +42,20 @@ export class ApiService {
   }
 
   recordPractice(id: string, date: string): Observable<boolean> {
-    return this.http
-      .put<void>(`/api/pieces/${id}/practices/${date}`, null, {
-        observe: 'response',
+    // The normal client uses XHR for uploads. Fetch keeps this small write alive on tab close.
+    return defer(async () => {
+      const response = await fetch(`/api/pieces/${id}/practices/${date}`, {
+        method: 'PUT',
+        credentials: 'same-origin',
+        mode: 'same-origin',
         keepalive: true,
-        timeout: 5000,
-      })
-      .pipe(map((response) => response.status === 201));
+        signal: AbortSignal.timeout(5000),
+      });
+      if (response.status === 401) this.expiry.notify();
+      if (response.status !== 201 && response.status !== 200)
+        throw new HttpErrorResponse({ status: response.status });
+      return response.status === 201;
+    });
   }
   undoPractice(id: string, date: string): Observable<void> {
     return this.http.delete<void>(`/api/pieces/${id}/practices/${date}`);
