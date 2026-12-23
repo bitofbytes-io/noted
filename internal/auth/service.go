@@ -23,6 +23,7 @@ const (
 	SessionCookieName = "noted_session"
 	StateCookieName   = "noted_oauth_state"
 	stateLifetime     = 10 * time.Minute
+	lastSeenInterval  = 5 * time.Minute
 )
 
 var (
@@ -59,9 +60,16 @@ func NewService(pool *pgxpool.Pool, allowedEmails []string, sessionTTL time.Dura
 
 func (s *Service) EnsureDevelopmentUser(ctx context.Context, email string) (app.User, error) {
 	email = config.NormalizeEmail(email)
-	displayName := "Local learner"
 	var user app.User
 	err := s.pool.QueryRow(ctx, `
+		SELECT id::text,email,display_name,COALESCE(avatar_url,'') FROM users WHERE email=$1`,
+		email).Scan(&user.ID, &user.Email, &user.DisplayName, &user.AvatarURL)
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return user, err
+	}
+	// Only first use needs the upsert, including concurrent first requests.
+	displayName := "Local learner"
+	err = s.pool.QueryRow(ctx, `
 		INSERT INTO users (id,email,display_name,auth_provider)
 		VALUES ($1,$2,$3,'development')
 		ON CONFLICT(email) DO UPDATE SET updated_at=users.updated_at
@@ -204,13 +212,12 @@ func (s *Service) ResolveSession(ctx context.Context, value string) (app.User, t
 	hash := tokenHash(value)
 	now := s.now().UTC()
 	var user app.User
-	var expiresAt time.Time
+	var expiresAt, lastSeen time.Time
 	err := s.pool.QueryRow(ctx, `
-		UPDATE user_sessions s SET last_seen_at=$2
-		FROM users u
-		WHERE s.token_hash=$1 AND s.expires_at>$2 AND u.id=s.user_id
-		RETURNING u.id::text,u.email,u.display_name,COALESCE(u.avatar_url,''),s.expires_at`,
-		hash[:], now).Scan(&user.ID, &user.Email, &user.DisplayName, &user.AvatarURL, &expiresAt)
+		SELECT u.id::text,u.email,u.display_name,COALESCE(u.avatar_url,''),s.expires_at,s.last_seen_at
+		FROM user_sessions s JOIN users u ON u.id=s.user_id
+		WHERE s.token_hash=$1 AND s.expires_at>$2`,
+		hash[:], now).Scan(&user.ID, &user.Email, &user.DisplayName, &user.AvatarURL, &expiresAt, &lastSeen)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return app.User{}, time.Time{}, ErrNotAuthenticated
 	}
@@ -222,6 +229,19 @@ func (s *Service) ResolveSession(ctx context.Context, value string) (app.User, t
 			return app.User{}, time.Time{}, fmt.Errorf("revoke disallowed user sessions: %w", err)
 		}
 		return app.User{}, time.Time{}, ErrNotAuthenticated
+	}
+	// Activity is informational. Recheck the cutoff across replicas and skip a
+	// busy row so parallel score requests don't queue behind a timestamp write.
+	if now.Sub(lastSeen) >= lastSeenInterval {
+		_, err = s.pool.Exec(ctx, `
+			UPDATE user_sessions SET last_seen_at=$2 WHERE id=(
+				SELECT id FROM user_sessions
+				WHERE token_hash=$1 AND expires_at>$2 AND last_seen_at<=$3
+				FOR UPDATE SKIP LOCKED
+			)`, hash[:], now, now.Add(-lastSeenInterval))
+		if err != nil {
+			return app.User{}, time.Time{}, fmt.Errorf("update session activity: %w", err)
+		}
 	}
 	return user, expiresAt, nil
 }

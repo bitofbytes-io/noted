@@ -29,12 +29,18 @@ export class PdfDocument {
     return this.document?.numPages ?? 0;
   }
 
-  async load(url: string): Promise<PageMetric[]> {
+  async load(url: string, sizeBytes: number): Promise<PageMetric[]> {
     const disposing = this.dispose();
     const generation = this.documentGeneration;
     await disposing;
     if (generation !== this.documentGeneration) return [];
-    this.loadingTask = getDocument({ url, wasmUrl: '/pdfjs/wasm/' });
+    // For typical scores a second authenticated request for the PDF trailer
+    // can take longer than the original stream. Keep ranges for large scans.
+    this.loadingTask = getDocument({
+      url,
+      wasmUrl: '/pdfjs/wasm/',
+      disableRange: sizeBytes > 0 && sizeBytes <= 8 * 1024 * 1024,
+    });
     const document = await this.loadingTask.promise;
     if (generation !== this.documentGeneration) return [];
     this.document = document;

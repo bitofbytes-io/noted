@@ -30,8 +30,8 @@ describe('LibraryComponent address and keys', () => {
       rows: pieces,
       params,
       preferences,
+      session,
       api: {
-        ...(session && { session: vi.fn(() => of(session)) }),
         suggestPieces: vi.fn(() => of(suggestions)),
         logout: vi.fn(() => of(undefined)),
       },
