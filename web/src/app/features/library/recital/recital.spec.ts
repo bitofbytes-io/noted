@@ -50,3 +50,24 @@ it.each([
   for (const c of JSON.stringify(art)) value = (Math.imul(value, 31) + c.charCodeAt(0)) >>> 0;
   expect(value).toBe(fingerprint);
 });
+
+it('counts 23-hour New York days and uses the new local day after travel', () => {
+  function local(instant: string, timeZone: string) {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+    }).formatToParts(new Date(instant));
+    const field = (key: string) => Number(parts.find((p) => p.type === key)?.value);
+    return calendarDay(new Date(field('year'), field('month') - 1, field('day')));
+  }
+  const ny = 'America/New_York';
+  const before = local('2026-03-08T05:00:00Z', ny);
+  const after = local('2026-03-09T04:00:00Z', ny);
+  expect(after - before).toBe(1);
+  expect(daysSince('2026-03-08', after)).toBe(1);
+  const flight = '2026-03-09T01:20:00Z';
+  expect(daysSince('2026-03-08', local(flight, ny))).toBe(0);
+  expect(daysSince('2026-03-08', local(flight, 'Asia/Tokyo'))).toBe(1);
+});
