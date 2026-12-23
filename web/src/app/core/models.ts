@@ -112,6 +112,9 @@ export type PieceSummary = Pick<
   | 'lastPlayedAt'
   | 'createdAt'
 > & {
+  practiceCount?: number;
+  practiceDays?: string[];
+  lastPage?: number;
   appearance?: import('./appearance').Appearance | null;
   opus?: string;
   musicKey?: string;

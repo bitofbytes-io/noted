@@ -115,13 +115,13 @@ func TestListSort(t *testing.T) {
 func TestListSummaries(t *testing.T) {
 	played := time.Date(2026, 10, 18, 20, 0, 0, 0, time.UTC)
 	fake := &fakeBackend{summaries: []app.PieceSummary{{
-		ID: testPieceID, Title: "Humoresque", Composer: "Antonín Dvořák", Aliases: "Op. 101",
+		PracticeDays: []string{}, ID: testPieceID, Title: "Humoresque", Composer: "Antonín Dvořák", Aliases: "Op. 101",
 		Status: "playing", PDF: &app.SummaryPDF{PageCount: 3, ContentURL: "/api/pieces/" + testPieceID + "/pdf"},
 		LastPlayedAt: &played, CreatedAt: played.Add(-time.Hour),
 		SearchText: "humoresque antonin dvorak op 101 slow and singing",
 	}}}
 	response := serve(testRouter(fake, 1024), httptest.NewRequest(http.MethodGet, "/api/pieces/?fields=summary&status=all", nil))
-	want := `[{"id":"` + testPieceID + `","title":"Humoresque","composer":"Antonín Dvořák",` +
+	want := `[{"practiceCount":0,"practiceDays":[],"id":"` + testPieceID + `","title":"Humoresque","composer":"Antonín Dvořák",` +
 		`"aliases":"Op. 101","favorite":false,"status":"playing","listeningUrl":"",` +
 		`"pdf":{"pageCount":3,"contentUrl":"/api/pieces/` + testPieceID + `/pdf"},` +
 		`"lastPlayedAt":"2026-10-18T20:00:00Z","createdAt":"2026-10-18T19:00:00Z",` +
