@@ -2,7 +2,7 @@ import { of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppearanceChange } from '../../../core/appearance';
 import { libraryFixture, testPiece } from '../library-testing';
-import { edition, generate, original } from './edition';
+import { edition, generate, illustration, original } from './edition';
 
 const moon = testPiece({ id: 'a', title: 'Clair de lune', composer: 'Claude Debussy' });
 const evening = testPiece({ id: 'b', title: 'Gymnopédie No. 1', composer: 'Erik Satie' });
@@ -51,18 +51,18 @@ describe('Moonrise', () => {
       await render();
     };
     const action = (label: string) => click('button[aria-label="' + label + '"]');
-    const scene = () => root.querySelector('.stand')?.getAttribute('data-scene');
-    return { ...library, action, scene, saveAppearances, click };
+    const artwork = () => root.querySelector('.stand .backdrop img')?.getAttribute('src');
+    return { ...library, action, artwork, saveAppearances, click };
   }
 
   it('shows existing covers in both views and previews without navigating or writing', async () => {
-    const { root, action, scene, navigate, saveAppearances, choose } = await setup();
+    const { root, action, artwork, navigate, saveAppearances, choose } = await setup();
     expect(root.querySelectorAll('.piece-row app-cover')).toHaveLength(2);
-    expect(scene()).toBe('moon');
+    expect(artwork()).toBe(illustration(original(moon)));
     await action('Preview cover of Gymnopédie No. 1');
-    expect(scene()).toBe('satie');
+    expect(artwork()).toBe(illustration(original(evening)));
     await action('Next piece');
-    expect(scene()).toBe('moon');
+    expect(artwork()).toBe(illustration(original(moon)));
     await action('Show list');
     expect(root.querySelectorAll('.piece-row app-cover')).toHaveLength(2);
     await action('Show shelf');
@@ -72,86 +72,63 @@ describe('Moonrise', () => {
     expect(saveAppearances).not.toHaveBeenCalled();
   });
 
-  it('saves scene and cover edits to the selected piece and can undo and redo them', async () => {
-    const { action, scene, click, root, saveAppearances } = await setup();
+  it('generates, restores, undoes and redoes only the selected cover', async () => {
+    const { action, artwork, click, root, saveAppearances } = await setup();
     await click('.actions button:last-child');
-    await action('Amethyst');
-    expect(saveAppearances).toHaveBeenCalledWith([
-      { pieceId: moon.id, before: null, after: { ...original(moon), cloth: 'amethyst' } },
-    ]);
-    await click('.actions button:last-child');
-    await click('.scenes button:nth-child(2)');
-    expect(scene()).toBe('paris');
-    await click('.scenes button:last-child');
-    expect(root.querySelector('.proof img')?.getAttribute('src')).toContain('scene-paris.webp');
+    expect(root.querySelector('nav[aria-label="Library views"]')).toBeNull();
+    expect(root.querySelector('.scenes, .bulk, .colors, .prints')).toBeNull();
+    expect(root.querySelector('app-studio h1')?.textContent).toContain('Edit cover');
+    await click('app-studio .btn-primary');
+    const generated = saveAppearances.mock.calls[0][0];
+    expect(generated).toEqual([{ pieceId: moon.id, before: null, after: generated[0].after }]);
+    expect(artwork()).toBe(illustration(generated[0].after!));
+    expect(root.querySelector('.proof img')?.getAttribute('src')).toBe(artwork());
     await action('Undo last change');
-    expect(root.querySelector('.proof img')?.getAttribute('src')).toContain('lake.svg');
-    await action('Undo last change');
-    expect(scene()).toBe('moon');
+    expect(artwork()).toBe(illustration(original(moon)));
     await action('Redo last change');
-    expect(scene()).toBe('paris');
-    await action('Next piece');
-    expect(scene()).toBe('satie');
+    expect(artwork()).toBe(illustration(generated[0].after!));
+    await click('app-studio .actions button:nth-child(2)');
+    expect(saveAppearances.mock.calls.at(-1)?.[0]).toEqual([
+      { pieceId: moon.id, before: generated[0].after, after: null },
+    ]);
+    expect(artwork()).toBe(illustration(original(moon)));
   });
 
-  it('previews a sunset cover with an evening panorama instead of the unrelated Alpine scene', async () => {
-    // This identity was assigned hills artwork and the Alpine scene before the fix.
+  it('selects the exact stored or automatic artwork when previewing a score', async () => {
     expect(original(prelude).motif).toBe('hills');
-    expect(original(prelude).scene).toBe('satie');
+    const custom = { ...original(evening), motif: 'panorama' as const, scene: 'paris' as const };
+    const saved = { ...evening, appearance: custom };
     const saveAppearances = vi.fn();
     const { root, render, navigate } = await libraryFixture({
-      rows: [moonlight, prelude],
-      api: { saveAppearances },
+      rows: [moonlight, prelude, saved],
+      api: { saveAppearances, pieceSummaries: vi.fn(() => of([moonlight, prelude, saved])) },
     });
-    const sceneImage = () =>
-      root.querySelector('.stand .backdrop img.current')?.getAttribute('src');
-    root
-      .querySelector<HTMLButtonElement>(
-        '[aria-label="Preview cover of Sonata Quasi Una Fantasia"]',
-      )!
-      .click();
-    await render();
-    expect(sceneImage()).toBe('/moonrise/scene-storm.webp');
-    root.querySelector<HTMLButtonElement>('[aria-label="Preview cover of Prelude"]')!.click();
-    await render();
-    expect(root.querySelector('.stand h2')?.textContent).toContain('Prelude');
-    expect(sceneImage()).toBe('/moonrise/scene-satie.webp');
-    expect(
-      root
-        .querySelector('[aria-label="Preview cover of Prelude"] app-cover img')
-        ?.getAttribute('src'),
-    ).toBe('/moonrise/hills.svg');
+    const artwork = () => root.querySelector('.stand .backdrop img')?.getAttribute('src');
+    async function select(title: string, source: string) {
+      const button = root.querySelector<HTMLButtonElement>(
+        '[aria-label="Preview cover of ' + title + '"]',
+      )!;
+      button.click();
+      await render();
+      expect(root.querySelector('.stand h2')?.textContent).toContain(title);
+      expect(artwork()).toBe(source);
+      expect(button.querySelector('app-cover img')?.getAttribute('src')).toBe(source);
+    }
+    await select(moonlight.title, '/moonrise/crescent.svg');
+    await select(prelude.title, '/moonrise/hills.svg');
+    await select(saved.title, '/moonrise/scene-paris.webp');
     expect(navigate).not.toHaveBeenCalled();
     expect(saveAppearances).not.toHaveBeenCalled();
   });
 
-  it('preserves a saved custom scene even when the generated cover matches a different panorama', () => {
-    const custom = { ...original(prelude), scene: 'storm' as const };
-    expect(edition({ ...prelude, appearance: custom })).toEqual(custom);
-  });
-
-  it('includes hidden shelved pieces in a single confirmed operation and restores them on undo', async () => {
-    const { action, click, saveAppearances } = await setup();
-    vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
-    await click('.actions button:last-child');
-    await click('.bulk button');
-    expect(saveAppearances).not.toHaveBeenCalled();
-    await click('.bulk button');
-    const batch = saveAppearances.mock.calls[0][0];
-    expect(batch.map((c) => c.pieceId)).toEqual(['a', 'b', 'c']);
-    await action('Undo last change');
-    expect(saveAppearances.mock.calls[1][0]).toEqual(
-      batch.map((c) => ({ ...c, before: c.after, after: null })),
-    );
-  });
-
   it('rolls back the proof and leaves history untouched if a save fails', async () => {
-    const { click, action, root, saveAppearances } = await setup();
+    const { click, artwork, root, saveAppearances } = await setup();
     saveAppearances.mockReturnValueOnce(throwError(() => new Error('Library changed')));
     await click('.actions button:last-child');
-    await action('Amethyst');
+    await click('app-studio .btn-primary');
     expect(root.querySelector('[role=alert]')?.textContent).toContain('Library changed');
-    expect(root.querySelector('[aria-label="Peacock"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(artwork()).toBe(illustration(original(moon)));
+    expect(root.querySelector('.proof img')?.getAttribute('src')).toBe(artwork());
     expect(root.querySelector<HTMLButtonElement>('[aria-label="Undo last change"]')?.disabled).toBe(
       true,
     );

@@ -1,170 +1,45 @@
-@let editing = studio.panel() === 'studio';
-@let design = studio.design()!;
 @let piece = studio.active();
-<div class="heading">
-  <h1>{{ editing ? 'Cover studio' : 'Scenes' }}</h1>
-  <button
-    class="btn-quiet"
-    aria-label="Undo last change"
-    [disabled]="!studio.past().length || studio.saving()"
-    (click)="studio.replay(true)"
-  >
-    <svg lucideUndo2></svg><span>Undo</span>
-  </button>
-  <button
-    class="btn-quiet"
-    aria-label="Redo last change"
-    [disabled]="!studio.future().length || studio.saving()"
-    (click)="studio.replay(false)"
-  >
-    <svg lucideRedo2></svg>
-  </button>
-  @if (editing) {
-    <button class="btn-primary" [disabled]="studio.saving()" (click)="studio.shuffle()">
-      <svg lucideShuffle></svg>Generate
-    </button>
-  } @else {
-    <button
-      class="motion btn-quiet"
-      [attr.aria-pressed]="studio.motion()"
-      (click)="studio.toggleMotion()"
-    >
-      Motion <i></i>
-    </button>
-  }
-</div>
+<div class="heading"><h1>Edit cover</h1></div>
 @if (studio.failure()) {
   <p class="notice" role="alert">{{ studio.failure() }}</p>
 }
 <fieldset [disabled]="studio.saving()" [attr.aria-label]="piece.title">
-  @if (editing) {
-    <div class="desk">
-      <div class="proof"><app-cover [piece]="piece" /></div>
-      <div class="options">
-        <div class="group">
-          <h3>
-            Book cloth <em>{{ cloths[design.cloth][0] }}</em>
-          </h3>
-          <div class="colors">
-            @for (key of keys(cloths); track key) {
-              <button
-                [attr.aria-label]="cloths[key][0]"
-                [title]="cloths[key][0]"
-                [attr.aria-pressed]="design.cloth === key"
-                (click)="studio.edit({ cloth: key })"
-              >
-                <span [style.background-color]="cloths[key][1]">
-                  @if (design.cloth === key) {
-                    <svg lucideCheck></svg>
-                  }
-                </span>
-              </button>
-            }
-          </div>
-        </div>
-        <div class="group">
-          <h3>
-            Illustration <em>{{ motifs[design.motif] }}</em>
-          </h3>
-          <div class="prints">
-            @for (key of options(); track key) {
-              <button
-                [attr.aria-label]="motifs[key]"
-                [title]="motifs[key]"
-                [attr.aria-pressed]="design.motif === key"
-                (click)="studio.edit({ motif: key })"
-              >
-                <img [src]="thumbnail(key)" alt="" />
-              </button>
-            }
-            <button class="more" aria-label="More illustrations" (click)="nextPage()">
-              <svg lucideChevronRight></svg>
-            </button>
-          </div>
-        </div>
-        <div class="cuts">
-          <div>
-            <h3>Layout</h3>
-            <div class="segmented">
-              @for (key of keys(layouts); track key) {
-                <button
-                  [attr.aria-pressed]="design.layout === key"
-                  (click)="studio.edit({ layout: key })"
-                >
-                  {{ layouts[key] }}
-                </button>
-              }
-            </div>
-          </div>
-          <div>
-            <h3>Foil</h3>
-            <div class="colors metals">
-              @for (key of keys(foils); track key) {
-                <button
-                  [attr.aria-label]="foils[key][0]"
-                  [title]="foils[key][0]"
-                  [attr.aria-pressed]="design.foil === key"
-                  (click)="studio.edit({ foil: key })"
-                >
-                  <span [style.background-color]="foils[key][1]">
-                    @if (design.foil === key) {
-                      <svg lucideCheck></svg>
-                    }
-                  </span>
-                </button>
-              }
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  } @else {
-    <div class="scenes">
-      @for (id of keys(scenes); track id) {
-        <button [attr.aria-pressed]="design.scene === id" (click)="studio.edit({ scene: id })">
-          <img [src]="image(id)" alt="" />
-          <span
-            >{{ scenes[id][0] }}
-            @if (design.scene === id) {
-              <svg lucideCheck></svg>
-            }
-          </span>
+  <div class="desk">
+    <div class="proof"><app-cover [piece]="piece" /></div>
+    <div class="options">
+      <p>
+        Give this score a new cover, or return to its original artwork. The library preview uses the
+        same illustration.
+      </p>
+      <div class="actions">
+        <button class="btn-primary" (click)="studio.shuffle()">
+          <svg lucideShuffle></svg> Generate cover
         </button>
-      }
-      <button (click)="panorama()">
-        <div class="sample"><app-cover [piece]="piece" /></div>
-        <span
-          >{{ design.motif === 'panorama' ? 'Edit panorama' : 'Use on cover'
-          }}<svg lucideArrowUpRight></svg
-        ></span>
-      </button>
+        <button class="btn-quiet" [disabled]="!piece.appearance" (click)="studio.restore()">
+          <svg lucideRotateCcw></svg> Restore original
+        </button>
+      </div>
+      <div class="actions">
+        <button
+          class="btn-quiet"
+          aria-label="Undo last change"
+          [disabled]="!studio.past().length"
+          (click)="studio.replay(true)"
+        >
+          <svg lucideUndo2></svg> Undo
+        </button>
+        <button
+          class="btn-quiet"
+          aria-label="Redo last change"
+          [disabled]="!studio.future().length"
+          (click)="studio.replay(false)"
+        >
+          <svg lucideRedo2></svg> Redo
+        </button>
+      </div>
+      <span role="status">{{
+        studio.saving() ? 'Saving…' : piece.appearance ? 'Saved to library' : 'Automatic cover'
+      }}</span>
     </div>
-  }
-  <div class="footer">
-    <span role="status">{{
-      studio.saving() ? 'Saving…' : piece.appearance ? 'Saved to library' : 'Automatic edition'
-    }}</span>
-    @if (editing) {
-      <button class="btn-quiet" (click)="studio.edit({ ...defaults(), scene: design.scene })">
-        <svg lucideRotateCcw></svg>Original cover
-      </button>
-    } @else {
-      <button class="btn-quiet" (click)="studio.edit({ scene: defaults().scene })">
-        <svg lucideRotateCcw></svg>Original scene
-      </button>
-    }
   </div>
-  @if (editing) {
-    <div class="bulk">
-      <h3>
-        Entire library <em>{{ studio.all().length }} pieces</em>
-      </h3>
-      <button class="btn-quiet" (click)="studio.bulk(false)">
-        <svg lucideShuffle></svg>Shuffle covers
-      </button>
-      <button class="btn-quiet" [disabled]="!studio.customized()" (click)="studio.bulk(true)">
-        <svg lucideRotateCcw></svg>Restore originals
-      </button>
-    </div>
-  }
 </fieldset>

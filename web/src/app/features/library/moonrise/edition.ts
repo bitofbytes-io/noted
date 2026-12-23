@@ -30,24 +30,6 @@ export function sameEdition(a: Appearance, b: Appearance) {
   );
 }
 
-// Coordinate generated cover illustrations and their panoramas. A saved
-// appearance can intentionally pair any cover and scene independently.
-const motifScenes: Record<Exclude<Appearance['motif'], 'panorama'>, Appearance['scene']> = {
-  lake: 'moon',
-  crescent: 'moon',
-  colonnade: 'satie',
-  hills: 'satie',
-  sunburst: 'satie',
-  valley: 'satie',
-  window: 'bach',
-  rosette: 'bach',
-  wildflowers: 'satie',
-  daisies: 'bach',
-  orbit: 'paris',
-  ribbons: 'paris',
-  waltz: 'satie',
-};
-
 // Use stable piece identity, never the row number, current filter or a device seed.
 // The five signature editions follow their music even across different libraries.
 export function original(
@@ -106,7 +88,6 @@ export function original(
   };
   // Use musical cues when available. Other design choices still vary by piece.
   if (/\b(waltz|valse|walzer)\b/.test(title)) automatic.motif = 'waltz';
-  if (automatic.motif !== 'panorama') automatic.scene = motifScenes[automatic.motif];
   if (/\b(fugue|fuga|chorale)\b/.test(title)) automatic.scene = 'bach';
   if (/\b(storm|tempest|thunder)\b/.test(title)) automatic.scene = 'storm';
   if (/\b(moon|lune|luna|night)\b/.test(title)) automatic.scene = 'moon';

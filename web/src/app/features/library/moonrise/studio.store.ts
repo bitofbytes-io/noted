@@ -9,12 +9,12 @@ import {
 } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, errorMessage } from '../../../core/api.service';
-import { Appearance, AppearanceChange, scenes } from '../../../core/appearance';
+import { Appearance, AppearanceChange, cloths } from '../../../core/appearance';
 import { PieceSummary } from '../../../core/models';
 import { LibraryStore } from '../library.store';
 import { edition, generate, original, sameEdition } from './edition';
 
-export type Panel = 'library' | 'studio' | 'scenes';
+export type Panel = 'library' | 'studio';
 
 @Injectable()
 export class StudioStore {
@@ -42,14 +42,14 @@ export class StudioStore {
     );
   });
   readonly design = computed(() => (this.active() ? edition(this.active()) : null));
-  readonly sky = computed(() => scenes[this.design()?.scene ?? 'moon'][1]);
-  readonly motion = signal(readSetting('motion') !== 'off');
+  readonly sky = computed(
+    () => `color-mix(in srgb, ${cloths[this.design()?.cloth ?? 'peacock'][1]} 60%, #081417)`,
+  );
   readonly shelf = signal(readSetting('view') !== 'list');
   readonly saving = signal(false);
   readonly failure = signal('');
   readonly past = signal<AppearanceChange[][]>([]);
   readonly future = signal<AppearanceChange[][]>([]);
-  readonly customized = computed(() => this.all().some((p) => p.appearance));
 
   show(panel: Panel) {
     this.panel.set(panel);
@@ -73,10 +73,6 @@ export class StudioStore {
     this.selected.set(sequence[(i + direction + sequence.length) % sequence.length].id);
   }
 
-  toggleMotion() {
-    this.motion.update((v) => !v);
-    writeSetting('motion', this.motion() ? 'on' : 'off');
-  }
   setShelf(shelf: boolean) {
     this.shelf.set(shelf);
     writeSetting('view', shelf ? 'shelf' : 'list');
@@ -91,18 +87,9 @@ export class StudioStore {
     this.edit(generate(edition(this.active())));
   }
 
-  bulk(reset: boolean) {
-    const pieces = this.all();
-    if (
-      !window.confirm(
-        (reset ? 'Restore the original covers and scenes for' : 'Shuffle the covers of') +
-          ' all ' +
-          pieces.length +
-          ' pieces, including shelved pieces?',
-      )
-    )
-      return;
-    void this.commit(pieces, (p) => (reset ? original(p) : generate(edition(p))));
+  restore() {
+    const piece = this.active();
+    void this.commit([piece], (p) => original(p));
   }
 
   private async commit(pieces: PieceSummary[], make: (piece: PieceSummary) => Appearance) {

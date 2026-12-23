@@ -287,19 +287,12 @@ app-stand {
   width: 36px;
   margin-top: -7px;
 }
-nav,
 .section-title,
 .view,
 .view button {
   display: flex;
   align-items: center;
 }
-nav {
-  align-self: stretch;
-  gap: clamp(15px, 3vw, 42px);
-  margin-right: auto;
-}
-nav button,
 .view button {
   cursor: pointer;
   border: 0;
@@ -307,30 +300,8 @@ nav button,
   min-height: 44px;
   font-weight: 500;
 }
-nav button {
-  height: 100%;
-  position: relative;
-  padding: 0;
-  font-size: 14px;
-  color: #fff8e7dd;
-  white-space: nowrap;
-}
-nav button[aria-current],
-nav button:hover {
-  color: var(--gilt);
-}
-nav button[aria-current]::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: var(--gilt);
-}
-nav button:disabled {
-  opacity: 0.55;
-  cursor: default;
+.wordmark {
+  margin-right: auto;
 }
 .masthead-actions {
   gap: 15px;
@@ -392,13 +363,6 @@ nav button:disabled {
     flex-wrap: wrap;
     gap: 0 12px;
     padding-top: calc(10px + env(safe-area-inset-top));
-  }
-  nav {
-    order: 3;
-    width: 100%;
-    height: 50px;
-    justify-content: center;
-    gap: 8vw;
   }
   .shelf {
     grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -3,28 +3,6 @@
     <a class="wordmark" href="/" aria-label="Noted library"
       ><img src="/moonrise/emblem.svg" alt="" />Noted</a
     >
-    <nav aria-label="Library views">
-      <button
-        [attr.aria-current]="studio.panel() === 'library' ? 'page' : null"
-        (click)="studio.show('library')"
-      >
-        Library
-      </button>
-      <button
-        [attr.aria-current]="studio.panel() === 'studio' ? 'page' : null"
-        [disabled]="!studio.active()"
-        (click)="studio.show('studio')"
-      >
-        Cover studio
-      </button>
-      <button
-        [attr.aria-current]="studio.panel() === 'scenes' ? 'page' : null"
-        [disabled]="!studio.active()"
-        (click)="studio.show('scenes')"
-      >
-        Scenes
-      </button>
-    </nav>
     <div class="masthead-actions">
       @if (session()?.user; as user) {
         <div class="masthead-account">

@@ -192,8 +192,8 @@ can recompute stale keys when it reads a piece with a changed composer.
 ### Quality and operations
 
 - BND-030: The Moonrise library has shelf and list views. Every existing and
-  new piece gets a cover and panorama, including shelved and PDF-less entries.
-  Cover Studio changes are private to the owner and follow the piece across
+  new piece gets a cover, including shelved and PDF-less entries. The stand uses that cover illustration.
+  Optional cover changes are private to the owner and follow the piece across
   devices. Selecting a cover previews the piece. Opening a score still goes
   directly to the reader, which stays free of decorative artwork.
 - BND-031: Touch targets are at least 44px and the library and reader work at
