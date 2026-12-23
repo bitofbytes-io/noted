@@ -60,7 +60,10 @@ export class PosterComponent {
   private readonly store = inject(LibraryStore);
   readonly opened = output<PieceSummary>();
   readonly expanded = signal(false);
-  readonly ready = this.store.ready;
+  readonly joining = signal('');
+  readonly ready = computed(() =>
+    this.store.ready().filter((piece) => piece.id !== this.joining()),
+  );
   readonly pages = computed(() =>
     this.ready().reduce((total, p) => total + (p.pdf?.pageCount ?? 0), 0),
   );

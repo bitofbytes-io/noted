@@ -1,5 +1,5 @@
 import { Injectable, OnDestroy, computed, effect, inject, signal, untracked } from '@angular/core';
-import { PracticeService, localDate } from '../../core/practice.service';
+import { NewPractice, PracticeService, localDate } from '../../core/practice.service';
 import { calendarDay, daysSince, readiness, readinessText } from './recital/readiness';
 import { groupPieces } from './recital/groups';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -123,7 +123,7 @@ export class LibraryStore implements OnDestroy {
       shelved: pieces.filter((p) => p.status === 'shelved').length,
     };
   });
-  readonly newPractice = signal<string | null>(null);
+  readonly newPractice = signal<NewPractice | null>(null);
   private readonly practice = inject(PracticeService);
   private destroyed = false;
   private async initialLoad() {
@@ -252,6 +252,7 @@ export class LibraryStore implements OnDestroy {
           ? previous.filter((d) => d !== date)
           : [date, ...previous].sort().reverse(),
       });
+      if (created) this.newPractice.set({ id: piece.id, date });
       return !!created;
     } catch (error) {
       this.error.set(errorMessage(error));

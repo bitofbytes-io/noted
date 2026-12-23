@@ -26,7 +26,7 @@ export class DetailsComponent {
   protected readonly store = inject(LibraryStore);
   private readonly sheet = viewChild.required<ElementRef<HTMLDialogElement>>('sheet');
   readonly edit = output<PieceSummary>();
-  readonly practiced = output<string>();
+
   readonly selected = signal('');
   protected readonly piece = computed(() =>
     this.store.allPieces().find((p) => p.id === this.selected()),
@@ -97,7 +97,6 @@ export class DetailsComponent {
     try {
       if (await this.store.togglePractice(piece)) {
         if (this.selected() === piece.id) this.close();
-        this.practiced.emit(piece.id);
       }
     } finally {
       this.busy.set(false);

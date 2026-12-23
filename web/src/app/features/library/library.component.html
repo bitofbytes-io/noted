@@ -84,7 +84,7 @@
       }
     </section>
   }
-  <app-poster (opened)="openPiece($event)" />
+  <app-poster #poster (opened)="openPiece($event)" />
   <section class="results" [attr.aria-busy]="loading()">
     <p class="sr-only" aria-live="polite">
       {{ visible().length }} {{ visible().length === 1 ? 'piece' : 'pieces' }}
@@ -157,6 +157,7 @@
     }
   </nav>
 }
+<app-practice-reward [poster]="poster" />
 <app-recital-details #sheet (edit)="openEdit($event)" />
 <dialog #editor class="editor" (cancel)="closeEditor()">
   <form (ngSubmit)="save()">

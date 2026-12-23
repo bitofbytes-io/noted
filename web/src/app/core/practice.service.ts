@@ -7,10 +7,15 @@ export function localDate(date = new Date()): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+export interface NewPractice {
+  id: string;
+  date: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class PracticeService {
   private readonly api = inject(ApiService);
-  private pending?: Promise<string | null>;
+  private pending?: Promise<NewPractice | null>;
 
   // Keep the request alive across route changes. Only a 201 earns a reward.
   opened(id: string): () => void {
@@ -21,13 +26,13 @@ export class PracticeService {
     void attempt.catch(() => {});
     return () => {
       this.pending = attempt.catch(record).then(
-        (created) => (created ? id : null),
+        (created) => (created ? { id, date } : null),
         () => null,
       );
     };
   }
 
-  async take(): Promise<string | null> {
+  async take(): Promise<NewPractice | null> {
     const pending = this.pending;
     this.pending = undefined;
     if (!pending) return null;
