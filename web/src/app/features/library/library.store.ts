@@ -127,10 +127,18 @@ export class LibraryStore implements OnDestroy {
   private readonly practice = inject(PracticeService);
   private destroyed = false;
   private async initialLoad() {
-    const earned = await this.practice.take();
+    const pending = this.practice.take();
+    if (!pending) return this.load();
+    // Never hold up browsing for more than two seconds. If the write finishes
+    // later, fetch the authoritative summary before delivering its reward.
+    const fallback = setTimeout(() => {
+      if (!this.destroyed) void this.load();
+    }, 2000);
+    const earned = await pending;
+    clearTimeout(fallback);
     if (this.destroyed) return;
-    this.newPractice.set(earned);
     await this.load();
+    if (!this.destroyed) this.newPractice.set(earned);
   }
 
   /** Until the library and the remembered filter and sort have both arrived. */
@@ -274,6 +282,8 @@ export class LibraryStore implements OnDestroy {
       return !!created;
     } catch (error) {
       this.error.set(errorMessage(error));
+      // A lost response can follow a successful undo. Reconcile before retry.
+      if (undo && !this.destroyed) await this.load();
       return false;
     }
   }

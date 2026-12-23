@@ -76,6 +76,9 @@ piano, and read it on a 13-inch iPad with hands-free page advancement.
   initial. Last played groups by time since the last reader save. Old links
   to Fresh or Recently added open Composers. Store explicit view choices per
   user on the server. Migration 17 sets everyone to All and Composers once.
+  For an application rollback leave migrations 16 and 17 applied. Rolling
+  17 down and back up resets those choices again. Rolling 16 down deletes
+  recorded practice days.
   Outside search and Last played, All also shows recently opened scores
   with PDFs. Returning from a score restores the search and list position.
   During search, rank the matches first using BND-004, then show each composer

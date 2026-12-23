@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { Observable, Subject, of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PracticeService } from '../../core/practice.service';
 import { ApiService } from '../../core/api.service';
 import { PieceSummary } from '../../core/models';
 import { testPiece } from './library-testing';
@@ -152,6 +153,28 @@ describe('LibraryStore', () => {
       expect(store.today()).toBe(start + 2);
       expect(store.error()).toBe('');
     } finally {
+      TestBed.resetTestingModule();
+      vi.useRealTimers();
+    }
+  });
+
+  it('lists after two seconds and refreshes after a slow practice write', async () => {
+    vi.useFakeTimers();
+    let complete!: (value: null) => void;
+    const write = new Promise<null>((resolve) => {
+      complete = resolve;
+    });
+    const take = vi.spyOn(PracticeService.prototype, 'take').mockReturnValue(write);
+    try {
+      const { api } = setup(of({}));
+      expect(api.pieceSummaries).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(api.pieceSummaries).toHaveBeenCalledOnce();
+      complete(null);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(api.pieceSummaries).toHaveBeenCalledTimes(2);
+    } finally {
+      take.mockRestore();
       TestBed.resetTestingModule();
       vi.useRealTimers();
     }
