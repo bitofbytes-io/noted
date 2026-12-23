@@ -5,9 +5,13 @@ export function calendarDay(date: Date): number {
   return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000;
 }
 
-export function daysSince(iso: string, today: number): number {
+export function dateDay(iso: string): number {
   const [year, month, day] = iso.split('-').map(Number);
-  return Math.max(0, today - Date.UTC(year, month - 1, day) / 86400000);
+  return Date.UTC(year, month - 1, day) / 86400000;
+}
+
+export function daysSince(iso: string, today: number) {
+  return Math.max(0, today - dateDay(iso));
 }
 
 export function readiness(daysAgo: readonly number[]) {

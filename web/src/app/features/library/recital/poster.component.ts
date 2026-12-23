@@ -1,7 +1,7 @@
 import { Component, computed, inject, output, signal } from '@angular/core';
 import { PieceSummary } from '../../../core/models';
 import { LibraryStore } from '../library.store';
-import { daysSince } from './readiness';
+import { dateDay } from './readiness';
 @Component({
   selector: 'app-poster',
   template: ` <aside aria-labelledby="poster-heading" [class.expanded]="expanded()">
@@ -79,8 +79,8 @@ export class PosterComponent {
     const counts = Array<number>(7).fill(0);
     for (const piece of this.store.allPieces())
       for (const date of piece.practiceDays ?? []) {
-        const index = weekday - daysSince(date, today);
-        if (index >= 0) counts[index]++;
+        const index = dateDay(date) - (today - weekday);
+        if (index >= 0 && index <= weekday) counts[index]++;
       }
     return counts.map((count, index) => ({
       radius: 44 + index * 22,

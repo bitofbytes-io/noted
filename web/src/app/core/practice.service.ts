@@ -32,20 +32,9 @@ export class PracticeService {
     };
   }
 
-  async take(): Promise<NewPractice | null> {
+  take() {
     const pending = this.pending;
     this.pending = undefined;
-    if (!pending) return null;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      return await Promise.race([
-        pending,
-        new Promise<null>((resolve) => {
-          timer = setTimeout(() => resolve(null), 2000);
-        }),
-      ]);
-    } finally {
-      clearTimeout(timer);
-    }
+    return pending ?? null;
   }
 }

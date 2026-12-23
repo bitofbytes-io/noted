@@ -1,3 +1,4 @@
+import { LibraryStore } from './library.store';
 import { describe, expect, it } from 'vitest';
 import { Piece } from '../../core/models';
 import { libraryFixture, testPiece } from './library-testing';
@@ -65,4 +66,15 @@ describe('Recital grouping', () => {
     press(document.activeElement!, 'ArrowDown');
     expect(document.activeElement?.closest('article')?.dataset['row']).toBe('c');
   });
+});
+
+it('leaves a future local date off the weekly poster', async () => {
+  const { root, fixture, render } = await libraryFixture();
+  const store = fixture.debugElement.injector.get(LibraryStore);
+  const tomorrow = new Date((store.today() + 1) * 86400000).toISOString().slice(0, 10);
+  store.allPieces.set([
+    { ...testPiece({ id: 'x', title: 'Travel' }), practiceDays: [tomorrow], practiceCount: 1 },
+  ]);
+  await render();
+  expect(root.querySelector('aside .week')?.textContent).toContain('Practice today');
 });
