@@ -117,16 +117,13 @@ Merge composer spellings starts with nothing selected. The user chooses exact
 spellings, types a target display name, reviews the affected owned pieces, then
 explicitly confirms “Merge N pieces”. A changed matching set or composer value
 invalidates that preview; the user must review again. A successful atomic merge
-changes composer, derived keys/search text and metadata modification time only.
+changes composer, search text and metadata modification time only.
 PDFs, aliases, notes, status, favorites, preparation revisions and reader state
 are preserved. A failure keeps both existing data and the user's selections.
 
-Derived composer keys retain their exact source name and a version marker.
-During a mixed-version deployment, new readers compute a correct key for stale
-rows written by older replicas. Bounded, resumable background repair updates
-only derived columns, never display names or modification times. The additive
-schema stays in place when rolling back API images; destructive down migrations
-are not a production rollback procedure.
+The API computes the filing key once per exact spelling when listing composers.
+The legacy columns and index stay in place for rollback. The previous API
+can recompute stale keys when it reads a piece with a changed composer.
 
 ### PDF storage and delivery
 

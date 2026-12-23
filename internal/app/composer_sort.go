@@ -37,7 +37,7 @@ func composerSortKey(composer string) string {
 	return foldSearch(surname + " " + strings.Join(given, " "))
 }
 
-// The web surname rule trims before splitting. Stored version 1 keys trim
+// The web surname rule trims before splitting. Composer sort keys trim
 // afterward, so a leading aside followed by " and " leaves an empty first name.
 func parseComposerName(composer string, forSortKey bool) (surname string, given []string) {
 	name := composerAsides.ReplaceAllString(composer, " ")
