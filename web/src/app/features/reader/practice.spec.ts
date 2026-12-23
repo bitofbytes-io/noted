@@ -33,7 +33,7 @@ it.each(['page', 'scroll'] as const)(
     reader.turnPage(1);
     expect(api.recordPractice).toHaveBeenCalledOnce();
     fixture.destroy();
-    expect(await practice.take()).toBe('piece');
+    expect(await practice.take()).toEqual({ id: 'piece', date: localDate() });
     expect(await practice.take()).toBeNull();
     expect(api.recordPractice).toHaveBeenCalledTimes(2);
     vi.unstubAllGlobals();
@@ -64,4 +64,17 @@ it('does not count a failed first render after the PDF metadata loaded', async (
   fixture.destroy();
   expect(api.recordPractice).not.toHaveBeenCalled();
   vi.unstubAllGlobals();
+});
+
+it('does not replay the painting for a repeat or a failed save', async () => {
+  const api = readerApi(initialReaderState);
+  const fixture = mountReader(api);
+  const service = TestBed.inject(PracticeService);
+  api.recordPractice.mockReturnValueOnce(of(false));
+  service.opened('repeat')();
+  expect(await service.take()).toBeNull();
+  api.recordPractice.mockReturnValue(throwError(() => new Error('offline')));
+  service.opened('failed')();
+  expect(await service.take()).toBeNull();
+  fixture.destroy();
 });

@@ -16,6 +16,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { DetailsComponent } from './recital/details.component';
 import { PosterComponent } from './recital/poster.component';
+import { RewardComponent } from './recital/reward.component';
 import { PaintingCanvas } from './recital/painting-canvas';
 import { RingsComponent } from './recital/rings.component';
 
@@ -64,6 +65,7 @@ class LibraryPosition {
   imports: [
     DetailsComponent,
     PosterComponent,
+    RewardComponent,
     PaintingCanvas,
     RingsComponent,
     MatchPartsPipe,

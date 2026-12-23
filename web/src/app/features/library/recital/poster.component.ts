@@ -38,8 +38,14 @@ import { dateDay } from './readiness';
         {{ expanded() ? 'Hide' : 'Show all' }}
       </button>
       <div id="ready">
-        @for (piece of ready(); track piece.id) {
-          <button class="piece" [attr.data-poster]="piece.id" (click)="opened.emit(piece)">
+        <!-- Reserve the arrival slot so dismissing the reward never moves a tap target. -->
+        @for (piece of store.ready(); track piece.id) {
+          <button
+            class="piece"
+            [style.visibility]="piece.id === joining() ? 'hidden' : null"
+            [attr.data-poster]="piece.id"
+            (click)="opened.emit(piece)"
+          >
             <strong>{{ piece.title }}</strong><span>{{ piece.composer }}</span>
           </button>
         }
@@ -57,10 +63,13 @@ import { dateDay } from './readiness';
   styleUrl: './poster.component.scss',
 })
 export class PosterComponent {
-  private readonly store = inject(LibraryStore);
+  protected readonly store = inject(LibraryStore);
   readonly opened = output<PieceSummary>();
   readonly expanded = signal(false);
-  readonly ready = this.store.ready;
+  readonly joining = signal('');
+  readonly ready = computed(() =>
+    this.store.ready().filter((piece) => piece.id !== this.joining()),
+  );
   readonly pages = computed(() =>
     this.ready().reduce((total, p) => total + (p.pdf?.pageCount ?? 0), 0),
   );
