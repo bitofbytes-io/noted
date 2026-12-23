@@ -1,12 +1,17 @@
 import { provideHttpClient } from '@angular/common/http';
+import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { Observable, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LibraryComponent } from './features/library/library.component';
 import { App } from './app';
 import { ApiService } from './core/api.service';
 import { Session } from './core/models';
 import { SessionExpiryEvents } from './core/session-expiry.interceptor';
+
+@Component({ template: '' })
+class OtherPage {}
 
 describe('App authentication gate', () => {
   let fixture: ComponentFixture<App>;
@@ -72,6 +77,30 @@ describe('App authentication gate', () => {
   it('renders the application for the development learner', async () => {
     await render();
     expect(fixture.nativeElement.querySelector('router-outlet')).not.toBeNull();
+  });
+
+  it('uses one session lookup across library visits', async () => {
+    const router = TestBed.inject(Router);
+    router.resetConfig([
+      { path: '', component: LibraryComponent },
+      { path: 'other', component: OtherPage },
+    ]);
+    const api = TestBed.inject(ApiService);
+    Object.assign(api, {
+      preferences: () => of({ libraryFilter: 'all', librarySort: 'composer' }),
+      imports: () => of([]),
+      pieceSummaries: () => of([]),
+    });
+    await render();
+    for (const path of ['/', '/other', '/']) {
+      await router.navigateByUrl(path);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const account = fixture.nativeElement.querySelector('.account-button');
+      if (path === '/') expect(account?.getAttribute('aria-label')).toBe('Local learner');
+      else expect(account).toBeNull();
+    }
+    expect(api.session).toHaveBeenCalledTimes(1);
   });
 
   it('returns to sign-in when an authenticated request expires', async () => {

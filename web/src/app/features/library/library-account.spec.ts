@@ -33,7 +33,6 @@ describe('LibraryComponent account dialog', () => {
       lastUsedAt: null,
     };
     const api = {
-      session: vi.fn(() => of(session)),
       logout: vi.fn(() => of(undefined)),
       shortcutToken: vi.fn(() => of(status)),
       createShortcutToken: vi.fn(() => {
@@ -46,7 +45,7 @@ describe('LibraryComponent account dialog', () => {
         return of(undefined);
       }),
     };
-    const { fixture, root, render } = await libraryFixture({ api });
+    const { fixture, root, render } = await libraryFixture({ api, session });
     const dialog = root.querySelector('dialog.account') as HTMLDialogElement;
     const buttons = (scope: ParentNode = dialog) =>
       [...scope.querySelectorAll('button')] as HTMLButtonElement[];

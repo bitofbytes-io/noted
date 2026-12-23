@@ -5,6 +5,7 @@ import { ReaderState } from '../../core/models';
 export interface ReaderStateSaverHost {
   /** The state to save now, or nothing while no score is loaded to save it for. */
   capture(): ReaderState | undefined;
+  onSaved?(state: ReaderState): void;
   /**
    * The score changed under a save. Returns whether the conflict is for the score on screen, in
    * which case saving stops until the reader reloads.
@@ -76,6 +77,7 @@ export class ReaderStateSaver {
     };
 
     this.api.saveReaderState(state.pieceId, state).subscribe({
+      next: (saved) => this.host.onSaved?.(saved),
       error: (error: unknown) => {
         if (
           error instanceof HttpErrorResponse &&

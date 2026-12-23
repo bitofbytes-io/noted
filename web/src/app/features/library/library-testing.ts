@@ -1,9 +1,16 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import {
+  ActivatedRoute,
+  Router,
+  ROUTER_OUTLET_DATA,
+  convertToParamMap,
+  provideRouter,
+} from '@angular/router';
 import { of } from 'rxjs';
 import { Mocked, vi } from 'vitest';
 import { ApiService } from '../../core/api.service';
-import { Piece, Preferences } from '../../core/models';
+import { Piece, Preferences, Session } from '../../core/models';
 import { LibraryComponent } from './library.component';
 import { summaryOf } from './library.utils';
 import type { TestPiece } from './piece-testing';
@@ -14,16 +21,17 @@ export async function libraryFixture({
   rows = [],
   preferences = {},
   params = {},
+  session = { authenticated: true, authMode: 'development', development: true },
   api: overrides,
 }: {
   rows?: TestPiece[];
   preferences?: Partial<Preferences>;
   params?: Record<string, string>;
+  session?: Session;
   api?: Partial<Mocked<ApiService>>;
 } = {}) {
   const find = (id: string) => rows.find((piece) => piece.id === id)!;
   const api = {
-    session: vi.fn(() => of({ authenticated: true, authMode: 'development', development: true })),
     imports: vi.fn(() => of([])),
     preferences: vi.fn(() => of({ libraryFilter: 'all', librarySort: 'composer', ...preferences })),
     savePreferences: vi.fn((change: Partial<Preferences>) => of(change)),
@@ -37,6 +45,7 @@ export async function libraryFixture({
     imports: [LibraryComponent],
     providers: [
       provideRouter([]),
+      { provide: ROUTER_OUTLET_DATA, useValue: signal(session) },
       {
         provide: ActivatedRoute,
         useValue: { snapshot: { queryParamMap: convertToParamMap(params) } },

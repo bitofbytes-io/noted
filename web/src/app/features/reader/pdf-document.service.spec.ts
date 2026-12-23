@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { PdfDocument } from './pdf-document.service';
+import { PdfDocument, pdfLoadOptions } from './pdf-document.service';
 
 function fakeDocument() {
   const renders: { finish: () => void; cancel: ReturnType<typeof vi.fn> }[] = [];
@@ -32,6 +32,14 @@ function canvas(): HTMLCanvasElement {
 }
 
 describe('PdfDocument', () => {
+  it.each([
+    [8 * 1024 * 1024, true],
+    [8 * 1024 * 1024 + 1, false],
+    [0, false],
+  ] as const)('chooses range loading based on the score size (%i bytes)', (size, disableRange) => {
+    expect(pdfLoadOptions('/score.pdf', size)).toMatchObject({ url: '/score.pdf', disableRange });
+  });
+
   it('shares an identical in-flight render instead of restarting it', async () => {
     const pdf = new PdfDocument();
     const fake = fakeDocument();

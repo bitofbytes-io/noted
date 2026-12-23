@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { ReaderState } from './models';
+import { firstValueFrom, Subject } from 'rxjs';
 import { ApiService } from './api.service';
 
 export function localDate(date = new Date()): string {
@@ -15,6 +16,8 @@ export interface NewPractice {
 @Injectable({ providedIn: 'root' })
 export class PracticeService {
   private readonly api = inject(ApiService);
+  // A final page save can finish after the library has begun loading.
+  readonly readerSaved = new Subject<Pick<ReaderState, 'pieceId' | 'lastPage' | 'updatedAt'>>();
   private pending?: Promise<NewPractice | null>;
 
   // Keep the request alive across route changes. Only a 201 earns a reward.

@@ -9,11 +9,12 @@ import {
   Injectable,
   inject,
   signal,
+  Signal,
   viewChild,
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, ROUTER_OUTLET_DATA } from '@angular/router';
 import { DetailsComponent } from './recital/details.component';
 import { PosterComponent } from './recital/poster.component';
 import { RewardComponent } from './recital/reward.component';
@@ -180,7 +181,7 @@ export class LibraryComponent {
   protected readonly visible = this.store.visible;
   protected readonly loading = this.store.loading;
   protected readonly error = this.store.error;
-  protected readonly session = signal<Session | null>(null);
+  protected readonly session = inject(ROUTER_OUTLET_DATA) as Signal<Session | null>;
   protected readonly signingOut = signal(false);
   /** The whole piece in the details form, with its notes and source. */
   protected editing: Piece | null = null;
@@ -218,7 +219,6 @@ export class LibraryComponent {
       // The address is written again by the store, without details=new.
       if (this.route.snapshot.queryParamMap.get('details') === 'new') this.openCreate();
     });
-    void this.loadSession();
     void this.loadDrafts();
   }
 
@@ -237,14 +237,6 @@ export class LibraryComponent {
 
   protected openAccount(): void {
     this.accountPanel()?.open();
-  }
-
-  async loadSession(): Promise<void> {
-    try {
-      this.session.set(await firstValueFrom(this.api.session()));
-    } catch {
-      this.session.set(null);
-    }
   }
 
   async logout(): Promise<void> {

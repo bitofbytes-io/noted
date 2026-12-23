@@ -43,6 +43,22 @@ describe('LibraryStore', () => {
     return { api, store: TestBed.inject(LibraryStore) };
   }
 
+  it('keeps the saved page when returning to the library during a save', () => {
+    const pieces = new Subject<PieceSummary[]>();
+    const { api, store } = setup(of({}), pieces);
+    const saves = TestBed.inject(PracticeService).readerSaved;
+    const piece = testPiece({ id: 'piece', title: 'Prelude' });
+    const saved = { pieceId: piece.id, lastPage: 2, updatedAt: '2026-10-02T09:00:00Z' };
+    saves.next(saved);
+    pieces.next([piece]);
+    pieces.complete();
+    expect(store.visible()[0]).toMatchObject({ lastPlayedAt: saved.updatedAt, lastPage: 2 });
+    saves.next({ ...saved, lastPage: 3, updatedAt: '2026-10-02T09:01:00Z' });
+    saves.next(saved);
+    expect(store.visible()[0].lastPage).toBe(3);
+    expect(api.pieceSummaries).toHaveBeenCalledOnce();
+  });
+
   it('cancels a superseded load and keeps the newer rows', async () => {
     const stale = new Subject<PieceSummary[]>();
     const { api, store } = setup(of({}), stale);

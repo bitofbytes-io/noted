@@ -27,5 +27,5 @@
     </section>
   </main>
 } @else {
-  <router-outlet />
+  <router-outlet [routerOutletData]="session()" />
 }

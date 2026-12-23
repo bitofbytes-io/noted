@@ -138,6 +138,7 @@ export class ReaderComponent implements AfterViewInit, OnDestroy {
   });
   private readonly readerState = new ReaderStateSaver(this.api, {
     capture: () => this.captureReaderState(),
+    onSaved: (state) => this.practice.readerSaved.next(state),
     onConflict: (state) => {
       if (this.loadedPDFChecksum !== state.pdfChecksumSha256) return false;
       this.paused.set(true);
@@ -210,7 +211,7 @@ export class ReaderComponent implements AfterViewInit, OnDestroy {
         this.zoom.set(clamp(state.zoom, 0.5, 2.5));
         this.speed.set(clamp(state.scrollSpeed, 1, 10));
         this.paused.set(state.scrollPaused);
-        const metrics = await this.pdf.load(piece.pdf.contentUrl);
+        const metrics = await this.pdf.load(piece.pdf.contentUrl, piece.pdf.sizeBytes);
         if (this.destroyed) return;
         this.metrics.set(metrics);
         this.currentPage.set(clamp(Math.round(state.lastPage), 1, metrics.length));

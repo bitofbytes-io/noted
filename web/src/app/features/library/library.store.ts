@@ -1,4 +1,5 @@
 import { Injectable, OnDestroy, computed, effect, inject, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NewPractice, PracticeService, localDate } from '../../core/practice.service';
 import { calendarDay, daysSince, readiness, readinessText } from './recital/readiness';
 import { groupPieces } from './recital/groups';
@@ -181,11 +182,33 @@ export class LibraryStore implements OnDestroy {
 
   constructor() {
     this.refreshDay();
+    // The final page save and the list fetch run in parallel. Merge saves
+    // received during the fetch as well as those arriving after the list.
+    const saved = new Map<string, { lastPlayedAt: string; lastPage: number }>();
+    const applySave = (row: PieceSummary) => {
+      const change = saved.get(row.id);
+      return change &&
+        (!row.lastPlayedAt || Date.parse(row.lastPlayedAt) < Date.parse(change.lastPlayedAt))
+        ? { ...row, ...change }
+        : row;
+    };
+    this.practice.readerSaved
+      .pipe(takeUntilDestroyed())
+      .subscribe(({ pieceId, lastPage, updatedAt }) => {
+        if (!updatedAt) return;
+        const previous = saved.get(pieceId);
+        if (previous && Date.parse(previous.lastPlayedAt) >= Date.parse(updatedAt)) return;
+        saved.set(pieceId, { lastPlayedAt: updatedAt, lastPage });
+        this.allPieces.update((rows) => rows.map(applySave));
+      });
     this.pieceLoadSubscription = this.pieceLoadRequests
       .pipe(
         // A newer load replaces an older one still running.
         switchMap((complete) =>
-          defer(() => this.api.pieceSummaries()).pipe(
+          defer(() => {
+            saved.clear();
+            return this.api.pieceSummaries();
+          }).pipe(
             map((pieces): PieceLoadResult => ({ pieces })),
             catchError((error: unknown) => of<PieceLoadResult>({ error })),
             finalize(complete),
@@ -194,7 +217,7 @@ export class LibraryStore implements OnDestroy {
       )
       .subscribe((result) => {
         if ('pieces' in result) {
-          this.allPieces.set(result.pieces);
+          this.allPieces.set(result.pieces.map(applySave));
         } else {
           this.error.set(errorMessage(result.error));
         }

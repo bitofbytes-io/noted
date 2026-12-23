@@ -8,6 +8,16 @@ import {
 
 GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.mjs';
 
+// For typical scores a second authenticated request for the PDF trailer
+// can take longer than the original stream. Keep ranges for large scans.
+export function pdfLoadOptions(url: string, sizeBytes: number) {
+  return {
+    url,
+    wasmUrl: '/pdfjs/wasm/',
+    disableRange: sizeBytes > 0 && sizeBytes <= 8 * 1024 * 1024,
+  };
+}
+
 export interface PageMetric {
   page: number;
   ratio: number;
@@ -29,12 +39,12 @@ export class PdfDocument {
     return this.document?.numPages ?? 0;
   }
 
-  async load(url: string): Promise<PageMetric[]> {
+  async load(url: string, sizeBytes: number): Promise<PageMetric[]> {
     const disposing = this.dispose();
     const generation = this.documentGeneration;
     await disposing;
     if (generation !== this.documentGeneration) return [];
-    this.loadingTask = getDocument({ url, wasmUrl: '/pdfjs/wasm/' });
+    this.loadingTask = getDocument(pdfLoadOptions(url, sizeBytes));
     const document = await this.loadingTask.promise;
     if (generation !== this.documentGeneration) return [];
     this.document = document;
