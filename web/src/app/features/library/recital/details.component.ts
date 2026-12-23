@@ -64,6 +64,7 @@ export class DetailsComponent {
   });
   private readonly injector = inject(Injector);
   open(piece: PieceSummary) {
+    this.store.refreshDay();
     this.selected.set(piece.id);
     this.store.error.set('');
     afterNextRender(

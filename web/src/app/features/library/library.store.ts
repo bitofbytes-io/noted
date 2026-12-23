@@ -162,7 +162,17 @@ export class LibraryStore implements OnDestroy {
   private readonly pieceLoadRequests = new Subject<() => void>();
   private readonly pieceLoadSubscription: Subscription;
 
+  private midnight?: ReturnType<typeof setTimeout>;
+  refreshDay() {
+    const now = new Date();
+    this.today.set(calendarDay(now));
+    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    clearTimeout(this.midnight);
+    this.midnight = setTimeout(() => this.refreshDay(), tomorrow.getTime() - now.getTime());
+  }
+
   constructor() {
+    this.refreshDay();
     this.pieceLoadSubscription = this.pieceLoadRequests
       .pipe(
         // A newer load replaces an older one still running.
@@ -197,6 +207,7 @@ export class LibraryStore implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    clearTimeout(this.midnight);
     this.destroyed = true;
     this.pieceLoadSubscription.unsubscribe();
     this.pieceLoadRequests.complete();
@@ -233,7 +244,14 @@ export class LibraryStore implements OnDestroy {
   }
 
   async togglePractice(piece: PieceSummary): Promise<boolean> {
-    const date = localDate();
+    // A suspended browser can deliver a tap before the midnight timer runs.
+    // Never interpret yesterday's undo as a request to add a new practice.
+    const now = new Date();
+    if (this.today() !== calendarDay(now)) {
+      this.refreshDay();
+      return false;
+    }
+    const date = localDate(now);
     const undo = piece.practiceDays?.includes(date);
     this.error.set('');
     try {
