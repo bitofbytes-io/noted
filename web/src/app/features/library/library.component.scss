@@ -6,9 +6,9 @@
 }
 
 .library {
-  width: min(100%, var(--page-max-wide));
-  margin: 0 auto;
-  padding: env(safe-area-inset-top) var(--page-pad) calc(48px + env(safe-area-inset-bottom));
+  --edge: max(var(--page-pad), calc((100% - 1140px) / 2));
+  --gilt: #fadd99;
+  padding-bottom: calc(48px + env(safe-area-inset-bottom));
 }
 
 .masthead-actions,
@@ -36,10 +36,10 @@
   flex: none;
 }
 
-/* The display name is the masthead's one account control: quiet, with a dotted
-   rule so it reads as tappable beside the single green action. */
 .account-button {
-  max-width: 24ch;
+  max-width: 16ch;
+  font-size: 14px;
+  color: #fff8e7;
   min-width: var(--tap-min);
   flex: 0 1 auto;
   overflow: hidden;
@@ -54,14 +54,16 @@
 .dev-chip {
   padding: 2px 8px;
   border: 1px solid var(--line-strong);
-  color: var(--ink-muted);
+  color: #fff8e7bb;
+  border-radius: 6px;
+  border-color: #ffffff55;
   font-size: 12px;
   font-weight: 500;
 }
 
 @media (max-width: 360px) {
-  .dev-chip {
-    display: none;
+  .library-head h1 {
+    font-size: 32px;
   }
 }
 
@@ -77,18 +79,35 @@
 }
 
 .library-head {
-  padding: 48px 0 32px;
+  padding: 32px 0 12px;
 }
 
 h1 {
-  margin: 0 0 32px;
-  font-size: clamp(42px, 7vw, 72px);
-  line-height: 1;
-  font-weight: 550;
+  margin: 5px auto 0 0;
+  font: 450 clamp(36px, 4.3vw, 48px)/1 var(--book);
+  letter-spacing: -0.045em;
 }
 
-.results {
-  border-top: 1.5px solid var(--ink);
+@media (min-width: 960px) {
+  .library-head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    gap: clamp(16px, 2.8vw, 40px);
+    padding: 26px 0 6px;
+    align-items: center;
+  }
+  .library-head .section-title {
+    display: contents;
+  }
+  .library-head .section-title a {
+    grid-column: 3;
+    grid-row: 1;
+    padding-inline: 0;
+  }
+  .library-head .view {
+    grid-column: 4;
+    grid-row: 1;
+  }
 }
 
 /* Sort sits on the count line, as quiet as the count beside it. */
@@ -218,10 +237,6 @@ h1 {
 }
 
 @media (max-width: 620px) {
-  .library-head {
-    padding-top: 36px;
-  }
-
   /* The sort menu opens in the flow, on its own line under the count. */
   .results-count {
     flex-wrap: wrap;
@@ -245,4 +260,237 @@ h1 {
     bottom: 0;
     background: var(--paper-raised);
   }
+}
+
+.masthead,
+app-stand {
+  --focus-ring: #ffdb99;
+}
+.masthead {
+  background: var(--sky);
+  transition: background 0.6s;
+  color: #fff8e7;
+  min-height: 76px;
+  padding: env(safe-area-inset-top) var(--edge) 0;
+  border-color: #fff3cf38;
+  gap: clamp(16px, 4vw, 56px);
+}
+.wordmark {
+  color: inherit;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 38px;
+  padding-top: 5px;
+}
+.wordmark img {
+  width: 36px;
+  margin-top: -7px;
+}
+nav,
+.section-title,
+.view,
+.view button {
+  display: flex;
+  align-items: center;
+}
+nav {
+  align-self: stretch;
+  gap: clamp(15px, 3vw, 42px);
+  margin-right: auto;
+}
+nav button,
+.view button {
+  cursor: pointer;
+  border: 0;
+  background: none;
+  min-height: 44px;
+  font-weight: 500;
+}
+nav button {
+  height: 100%;
+  position: relative;
+  padding: 0;
+  font-size: 14px;
+  color: #fff8e7dd;
+  white-space: nowrap;
+}
+nav button[aria-current],
+nav button:hover {
+  color: var(--gilt);
+}
+nav button[aria-current]::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--gilt);
+}
+nav button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.masthead-actions {
+  gap: 15px;
+}
+.masthead .btn-primary {
+  border-color: #fadd99a1;
+  color: var(--gilt);
+  background: none;
+  min-height: 44px;
+  font-size: 14px;
+  padding: 0 17px;
+}
+.masthead-actions button:hover {
+  background: #fff1;
+  color: var(--gilt);
+}
+.paper {
+  padding: 0 var(--edge);
+}
+.section-title {
+  gap: 14px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.section-title a {
+  font-size: 14px;
+  color: var(--green);
+}
+.view {
+  border: 1px solid var(--line);
+  border-radius: 24px;
+}
+.view button {
+  width: 45px;
+  border-radius: 50%;
+  justify-content: center;
+  color: var(--ink-muted);
+}
+.view button[aria-pressed='true'] {
+  background: var(--green);
+  color: white;
+}
+.view svg {
+  width: 18px;
+}
+.shelf {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 30px clamp(20px, 3.2vw, 44px);
+  margin: 30px 0;
+}
+@media (max-width: 1000px) {
+  .shelf {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 900px) {
+  .masthead {
+    flex-wrap: wrap;
+    gap: 0 12px;
+    padding-top: calc(10px + env(safe-area-inset-top));
+  }
+  nav {
+    order: 3;
+    width: 100%;
+    height: 50px;
+    justify-content: center;
+    gap: 8vw;
+  }
+  .shelf {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 650px) {
+  .shelf {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .masthead-actions {
+    gap: 6px;
+  }
+  .wordmark {
+    font-size: 31px;
+    gap: 6px;
+  }
+  .wordmark img {
+    width: 29px;
+  }
+  .account-button {
+    max-width: 10ch;
+  }
+  .masthead .btn-primary {
+    padding: 0 11px;
+    font-size: 13px;
+  }
+  .library-head {
+    padding-top: 22px;
+  }
+  .section-title {
+    gap: 4px;
+  }
+  .section-title a {
+    padding: 0 6px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 490px) {
+  .dev-chip {
+    display: none;
+  }
+  .account-button {
+    max-width: 20vw;
+  }
+  .masthead .btn-primary span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .masthead .btn-primary {
+    width: 44px;
+  }
+}
+@media (max-width: 370px) {
+  .section-title a {
+    order: 3;
+    width: 100%;
+    justify-content: start;
+    padding: 0;
+  }
+  .section-title {
+    margin-bottom: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .masthead {
+    transition: none;
+  }
+}
+
+.welcome {
+  background:
+    linear-gradient(90deg, var(--sky), #03252caa 38%, transparent 76%),
+    #03252c url('/moonrise/scene-moon.webp') 75% center / cover;
+  color: #fff8e7;
+  padding: clamp(48px, 7vw, 94px) var(--edge);
+  border-bottom: 2px solid var(--gilt);
+  text-shadow: 0 2px 8px #0008;
+}
+.welcome h2 {
+  font: 410 clamp(38px, 5vw, 68px)/1 var(--book);
+  letter-spacing: -0.04em;
+}
+.welcome .btn-primary {
+  color: var(--ink);
+  background: var(--gilt);
+  border-color: var(--gilt);
+}
+.welcome p {
+  max-width: 28ch;
+  font-size: 17px;
+  margin: 12px 0 22px;
 }

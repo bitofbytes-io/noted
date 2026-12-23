@@ -46,3 +46,16 @@ func (h *Handler) putPreferences(w http.ResponseWriter, r *http.Request) {
 	preferences, err := backend.PutPreferences(r.Context(), currentUser(r).ID, patch)
 	writeResult(w, http.StatusOK, preferences, err)
 }
+
+func (h *Handler) saveAppearances(w http.ResponseWriter, r *http.Request) {
+	var changes []app.AppearanceChange
+	if err := decodeJSON(r, &changes); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := h.backend.SaveAppearances(r.Context(), currentUser(r).ID, changes); err != nil {
+		handleError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

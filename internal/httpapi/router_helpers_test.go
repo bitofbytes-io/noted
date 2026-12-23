@@ -74,6 +74,10 @@ type fakeBackend struct {
 	imslpUserID  string
 	imslpErr     error
 
+	appearanceUserID  string
+	appearanceChanges []app.AppearanceChange
+	appearanceErr     error
+
 	preferencesPatch  app.PreferencesPatch
 	preferencesUserID string
 	preferencesErr    error
@@ -223,3 +227,8 @@ func testRouter(backend Backend, maxUploadBytes int64) http.Handler {
 type seekReadCloser struct{ *bytes.Reader }
 
 func (*seekReadCloser) Close() error { return nil }
+
+func (fake *fakeBackend) SaveAppearances(_ context.Context, owner string, changes []app.AppearanceChange) error {
+	fake.appearanceUserID, fake.appearanceChanges = owner, changes
+	return fake.appearanceErr
+}

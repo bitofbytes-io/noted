@@ -1,36 +1,31 @@
 # Noted Binder Visual Direction
 
-Status: Accepted “Title Page” direction adapted for the digital binder
-Last updated: 2026-07-23
+## Moonrise
 
-## Baseline
-
-The selected visual baseline remains the version-two “Title Page” concept:
-
-![Noted Title Page baseline](concepts/noted-v2-title-page-baseline.png)
-
-The binder carries forward its ivory paper, ink typography, forest-green accent,
-hairline rules, typographic hierarchy, and absence of card chrome. The baseline
-sets the visual language, not the archived dashboard information architecture.
+The approved Moonrise design gives the library the character of a collection
+of bound scores. Newsreader sets titles and credits. Inter carries the controls.
+The selected piece sets the masthead color and the panoramic artwork above the
+ivory shelf. The reader keeps its dark surround and unobstructed score.
 
 ## Library
 
-- The Library is the first screen and the product’s primary working surface.
-- “Noted” is a quiet wordmark; “Library” is the page’s strongest type.
-- Search by title or composer is prominent and underlined rather than boxed.
-- Favorites are a compact filter next to search.
-- Pieces are hairline-separated rows, not covers or cards.
-- Each row prioritizes title, composer, and page count (shown in the document
-  mark). When a listening URL exists, a labeled 44px-minimum Listen action opens
-  it in a new tab without activating the row.
-- Add is the single green pill action. Favorite and Edit details are quiet line
-  icons with accessible labels; page editing and PDF download are reached from
-  the details dialog. Unfinished drafts appear as rows above the pieces with a
-  Resume button.
-- Metadata and PDF upload use one square-edged modal with a bordered drop zone.
-- The Prepare flow shares the Library's masthead, page width, and button system.
-  Its numbered Source, Pages, Details steps are the only numbered element in the
-  product because they are a real sequence.
+- Select a cover or use the previous and next controls to put a piece on the
+  stand. The title and the Open score button lead directly to the reader.
+- Shelf and list use the same search, filters, ordering, favorites, listening
+  links, status and detail actions. Search makes room for the matches by
+  hiding the stand. Selecting artwork in search opens its studio.
+- Every piece has an automatic edition. The app uses the title, aliases,
+  catalogue number, composer and piece ID, with no need to inspect the PDF.
+  The original Moonrise illustrations and panoramas ship in
+  `web/public/moonrise`. The five landscapes can recur across pieces.
+- Cover studio previews the actual shelf binding. Generate changes its cloth,
+  illustration, layout and foil while retaining the scene. Scenes can put the
+  same panorama on the cover. Cover and scene can be restored separately.
+- A confirmed library shuffle or restore spans all statuses. Undo and redo
+  cover the last 30 edits in the current library visit. Motion and shelf/list
+  preferences stay on the device. Reduced motion always takes precedence.
+- Add piece and unfinished drafts still lead to Prepare. Edit details retains
+  the PDF download and page preparation actions.
 
 ## Reader
 
@@ -66,9 +61,5 @@ sets the visual language, not the archived dashboard information architecture.
 
 - No dashboards, weekly metrics, practice progress, bottom navigation, or
   intermediate piece-detail page.
-- No decorative sheet music, cover-art grid, gradient illustration, or floating
-  page-section cards.
-- No shadows in the library. Modals use a border and raised paper tone.
-- No eyebrow or overline labels above headings, no uppercase interface text, no
-  numbered markers on parallel choices, and no middle-dot-joined metadata
-  strings. Words in the interface are sentences or short labels.
+- Reserve illustration, decorative type and shadows for the library, its
+  bindings and sign-in. Keep the preparation and reading surfaces functional.

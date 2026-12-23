@@ -10,7 +10,18 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { LucideDownload, LucideFileText, LucidePlus, LucideTrash2, LucideX } from '@lucide/angular';
+import { StudioStore } from './moonrise/studio.store';
+import { StandComponent } from './moonrise/stand.component';
+import { StudioComponent } from './moonrise/studio.component';
+import {
+  LucideLayoutGrid,
+  LucideList,
+  LucideDownload,
+  LucideFileText,
+  LucidePlus,
+  LucideTrash2,
+  LucideX,
+} from '@lucide/angular';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { clearLibraryParams } from '../../core/library-address';
@@ -41,6 +52,10 @@ type PieceForm = Required<PieceInput>;
 @Component({
   selector: 'app-library',
   imports: [
+    StandComponent,
+    StudioComponent,
+    LucideLayoutGrid,
+    LucideList,
     RouterLink,
     SuggestionsComponent,
     ComposerFieldComponent,
@@ -55,7 +70,7 @@ type PieceForm = Required<PieceInput>;
     LucideTrash2,
     LucideX,
   ],
-  providers: [LibraryStore],
+  providers: [LibraryStore, StudioStore],
   templateUrl: './library.component.html',
   styleUrl: './library.component.scss',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -64,6 +79,7 @@ type PieceForm = Required<PieceInput>;
   host: { class: 'library-page' },
 })
 export class LibraryComponent {
+  protected readonly studio = inject(StudioStore);
   private readonly store = inject(LibraryStore);
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);

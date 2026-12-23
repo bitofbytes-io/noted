@@ -14,6 +14,7 @@ import (
 
 type Backend interface {
 	ListPieces(context.Context, string, app.ListOptions) ([]app.Piece, error)
+	SaveAppearances(context.Context, string, []app.AppearanceChange) error
 	ListPieceSummaries(context.Context, string, app.ListOptions) ([]app.PieceSummary, error)
 	ContinuePiece(context.Context, string) (*app.Piece, error)
 	GetPiece(context.Context, string, string) (app.Piece, error)
@@ -79,6 +80,7 @@ func newRouter(handler *Handler) http.Handler {
 		router.Get("/api/account/shortcut-token", handler.shortcutTokenStatus)
 		router.Post("/api/account/shortcut-token", handler.createShortcutToken)
 		router.Delete("/api/account/shortcut-token", handler.deleteShortcutToken)
+		router.Patch("/api/library/appearances", handler.saveAppearances)
 		router.Get("/api/account/preferences", handler.getPreferences)
 		router.Put("/api/account/preferences", handler.putPreferences)
 		router.Get("/api/imslp/works", handler.searchIMSLPWorks)

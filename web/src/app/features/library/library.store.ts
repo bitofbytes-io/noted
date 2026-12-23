@@ -87,9 +87,11 @@ export class LibraryStore implements OnDestroy {
    * usual actions, so it leaves the list below rather than showing twice.
    */
   private readonly offered = signal<PieceSummary | null>(null);
-  readonly continued = computed(() =>
-    this.searching() || this.sort() !== 'recent' ? null : this.offered(),
-  );
+  readonly continued = computed(() => {
+    const row = this.offered();
+    if (this.searching() || this.sort() !== 'recent' || !row) return null;
+    return this.allPieces().find((piece) => piece.id === row.id) ?? row;
+  });
   readonly listed = computed(() => {
     const continued = this.continued();
     const pieces = this.visible();

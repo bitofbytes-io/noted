@@ -132,3 +132,22 @@ func TestCreateReturnsListeningURLValidationError(t *testing.T) {
 		t.Fatalf("expected listening URL validation failure, got %d %s", response.Code, response.Body.String())
 	}
 }
+
+func TestAppearanceChangesUseSessionOwner(t *testing.T) {
+	fake := &fakeBackend{}
+	router := testRouter(fake, 1024)
+	patch := func(body string) int {
+		return serve(router, httptest.NewRequest(http.MethodPatch, "/api/library/appearances", strings.NewReader(body))).Code
+	}
+	if status := patch(`[{"userId":"other"}]`); status != http.StatusBadRequest || fake.appearanceUserID != "" {
+		t.Fatalf("accepted user override: %d", status)
+	}
+	body := `[{"pieceId":"` + testPieceID + `","before":null,"after":{"scene":"moon","motif":"lake","cloth":"pine","foil":"pewter","layout":"classic"}}]`
+	if status := patch(body); status != http.StatusNoContent || fake.appearanceUserID != testUserID || len(fake.appearanceChanges) != 1 || fake.appearanceChanges[0].PieceID != testPieceID {
+		t.Fatalf("unexpected appearance write: %d", status)
+	}
+	fake.appearanceErr = app.ErrAppearanceChanged
+	if status := patch(body); status != http.StatusConflict {
+		t.Fatalf("stale appearance: %d", status)
+	}
+}

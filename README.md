@@ -193,6 +193,20 @@ directory within 2 seconds. It returns 200
 and `"error"` for each failing dependency. Error details go only to the API log.
 Point stack healthchecks and uptime monitors at `/api/ready`.
 
+## Moonrise covers
+
+Run migrations before starting the updated API. Migration `000015_moonrise`
+adds a nullable appearance to each piece. Existing rows immediately use the
+automatic design in the updated UI. No backfill, image generation service,
+extra credentials or PDF processing is required.
+
+Select a cover to preview the scene, or select the title to open the score.
+Cover studio and Scenes auto-save changes to the signed-in user's library.
+`PATCH /api/library/appearances` accepts a batch of piece IDs with previous
+and next appearance values (`before` and `after`). A null value represents the
+automatic edition. A stale or inaccessible row rejects the entire batch.
+Changes leave preparation revisions, PDFs and reading positions intact.
+
 ## Library export
 
 `GET /api/library/export` downloads `noted-library.zip` for the signed-in
