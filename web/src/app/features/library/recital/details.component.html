@@ -1,0 +1,105 @@
+<dialog
+  #sheet
+  aria-labelledby="details-title"
+  (cancel)="selected.set('')"
+  (click)="outside($event)"
+>
+  @if (piece(); as p) {
+    <section class="art">
+      <canvas [painting]="p.id" [count]="count()"></canvas>
+      <p>
+        <strong>
+          @if (progress().index) {
+            Painting {{ progress().index + 1 }},
+          }
+          @if (progress().strokes === 24) {
+            Finished
+          } @else {
+            Stroke {{ progress().strokes }} of 24
+          }
+        </strong>
+        {{ count() ? state()?.text : 'Five recent practices make it ready' }}
+      </p>
+      @if (finished().length) {
+        <div class="past">
+          @for (n of finished(); track n) {
+            <canvas [painting]="p.id" [count]="n"></canvas>
+          }
+          Finished before this one
+        </div>
+      }
+      @if (count()) {
+        @for (month of months(); track month.name) {
+          <div class="month">
+            <b>{{ month.name }}</b>
+            <svg viewBox="0 0 310 20" preserveAspectRatio="none" aria-hidden="true">
+              <line x1="0" y1="19.5" [attr.x2]="month.length * 10" y2="19.5" stroke="#bbb" />
+              @for (d of month.dates; track d.x) {
+                <rect
+                  [attr.x]="d.x"
+                  y="1"
+                  width="6"
+                  height="18"
+                  [attr.fill]="d.today ? 'var(--red)' : '#111'"
+                />
+              }
+            </svg>
+            <span>{{ month.dates.length || '' }}</span>
+          </div>
+        }
+      } @else {
+        <p>Your practice days will show here.</p>
+      }
+    </section>
+    <section class="actions">
+      <header>
+        <h2 id="details-title">{{ p.title }}</h2>
+        <button aria-label="Close" class="close" (click)="close()"><svg lucideX></svg></button>
+      </header>
+      <p>
+        {{ p.composer || 'Composer unknown' }}<br />
+        @if (p.opus) {
+          {{ p.opus }} ·
+        }
+        @if (p.musicKey) {
+          {{ p.musicKey }} ·
+        }
+        @if (p.pdf) {
+          {{ p.pdf.pageCount }} {{ p.pdf.pageCount === 1 ? 'page' : 'pages' }}
+        } @else {
+          No PDF yet
+        }
+      </p>
+      <p>
+        {{ playedText(p.lastPlayedAt) }}, {{ count() }}
+        {{ count() === 1 ? 'practice' : 'practices' }} in all
+      </p>
+      <div class="statuses">
+        @for (status of statuses; track status.value) {
+          <button
+            [attr.aria-pressed]="p.status === status.value"
+            (click)="store.changeStatus(p, status.value)"
+          >
+            {{ status.label }}
+          </button>
+        }
+      </div>
+      <button [attr.aria-pressed]="p.favorite" (click)="store.toggleFavorite(p)">
+        {{ p.favorite ? 'Remove from favorites' : 'Add to favorites' }}
+      </button>
+      <button (click)="practice(p)" [disabled]="busy()">
+        {{ marked() ? 'Practiced today, tap to undo' : 'I practiced this today'
+        }}<small>Opening the score counts once each day.</small>
+      </button>
+      @if (p.listeningUrl) {
+        <a [href]="p.listeningUrl" target="_blank" rel="noopener noreferrer"
+          >Listen to a recording</a
+        >
+      }
+      <button (click)="close(); edit.emit(p)">Edit details</button>
+      @if (store.error()) {
+        <p class="notice" role="alert">{{ store.error() }}</p>
+      }
+    </section>
+  }
+</dialog>

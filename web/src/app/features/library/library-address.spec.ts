@@ -36,7 +36,7 @@ describe('LibraryComponent address and keys', () => {
         logout: vi.fn(() => of(undefined)),
       },
     });
-    const rows = () => [...library.root.querySelectorAll<HTMLElement>('.piece-row')];
+    const rows = () => [...library.root.querySelectorAll<HTMLElement>('.open-piece')];
     const press = async (target: Element, key: string) => {
       const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
       target.dispatchEvent(event);
@@ -57,8 +57,8 @@ describe('LibraryComponent address and keys', () => {
     );
     expect(input.value).toBe('chopin');
     expect(titles()).toEqual(['Nocturne in C♯ minor', 'Prelude Op. 28 No. 4']);
-    expect(root.querySelector('.filter-menu .menu-button')?.textContent).toContain('All');
-    expect(root.querySelector('.sort-menu .menu-button')?.textContent).toContain('Composer');
+    expect(root.querySelector('.filters [aria-pressed="true"]')?.textContent).toContain('All');
+    expect(root.querySelector('.sorts [aria-pressed="true"]')).toBeNull();
     // The address already says so, and nothing is remembered for the next visit.
     expect(addressWrites(navigate)).toEqual([]);
     expect(api.savePreferences).not.toHaveBeenCalled();
@@ -86,7 +86,7 @@ describe('LibraryComponent address and keys', () => {
     expect(addressWrites(navigate).length).toBe(writes);
     expect(api.savePreferences).not.toHaveBeenCalled();
 
-    await choose('sort', 'Recently played');
+    await choose('sort', 'Last played');
     expect(navigate).toHaveBeenLastCalledWith([], {
       queryParams: { q: 'dvorak', sort: 'recent' },
       replaceUrl: true,
@@ -101,13 +101,13 @@ describe('LibraryComponent address and keys', () => {
   it('keeps a chosen default filter in the address when saving it fails', async () => {
     const { choose, api, navigate } = await setup(
       {},
-      { libraryFilter: 'all', librarySort: 'title' },
+      { libraryFilter: 'favorites', librarySort: 'title' },
     );
     api.savePreferences.mockReturnValueOnce(throwError(() => new Error('offline')));
-    await choose('filter', 'Learning & Playing');
-    expect(api.savePreferences).toHaveBeenCalledWith({ libraryFilter: 'current' });
+    await choose('filter', 'All');
+    expect(api.savePreferences).toHaveBeenCalledWith({ libraryFilter: 'all' });
     expect(navigate).toHaveBeenLastCalledWith([], {
-      queryParams: { show: 'current' },
+      queryParams: { show: 'all' },
       replaceUrl: true,
     });
   });
@@ -126,13 +126,13 @@ describe('LibraryComponent address and keys', () => {
 
   it('remembers the filter shown from the address when it is chosen from the menu', async () => {
     const { choose, api, navigate } = await setup(
-      { show: 'current' },
-      { libraryFilter: 'all', librarySort: 'title' },
+      { show: 'all' },
+      { libraryFilter: 'favorites', librarySort: 'title' },
     );
-    // Without it the library would open on All.
+    // Without it the library would open on Favorites.
     expect(addressWrites(navigate)).toEqual([]);
-    await choose('filter', 'Learning & Playing');
-    expect(api.savePreferences).toHaveBeenCalledWith({ libraryFilter: 'current' });
+    await choose('filter', 'All');
+    expect(api.savePreferences).toHaveBeenCalledWith({ libraryFilter: 'all' });
     expect(navigate).toHaveBeenLastCalledWith([], { queryParams: {}, replaceUrl: true });
   });
 
@@ -146,14 +146,16 @@ describe('LibraryComponent address and keys', () => {
 
   it('marks what matches the search in the title and composer, as search folds it', async () => {
     const { root, type } = await setup();
-    const marks = () => [...root.querySelectorAll('.piece-row mark')].map((m) => m.textContent);
+    const marks = () => [...root.querySelectorAll('.group mark')].map((m) => m.textContent);
     expect(marks()).toEqual([]);
     await type('dvor');
     expect(marks()).toEqual(['Dvoř']);
-    expect(root.querySelector('.piece-row p')?.textContent?.trim()).toBe('Antonín Dvořák');
+    expect(root.querySelector('.group h2')?.textContent?.trim()).toBe('Antonín Dvořák');
     await type('c# noc');
     expect(marks()).toEqual(['Noc', 'C♯']);
-    expect(root.querySelector('.piece-row h2')?.textContent).toBe('Nocturne in C♯ minor');
+    expect(root.querySelector('.piece-row strong')?.textContent?.trim()).toBe(
+      'Nocturne in C♯ minor',
+    );
   });
 
   it('goes to the search with /, opens the first result with Enter, and clears with Escape', async () => {
@@ -210,7 +212,7 @@ describe('LibraryComponent address and keys', () => {
     });
     const { api, navigate, root, input, type, press } = await setup(
       {},
-      { libraryFilter: 'current' },
+      { libraryFilter: 'all' },
       {
         session: {
           authenticated: true,

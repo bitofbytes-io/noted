@@ -4,9 +4,9 @@ export function libraryElement(from: HTMLElement): HTMLElement {
   return root instanceof HTMLElement ? root : from;
 }
 
-/** The rows that open a piece, as shown: Continue first. */
+/** The rows that open a piece, in display order. */
 export function libraryPieceRows(root: ParentNode): HTMLElement[] {
-  return [...root.querySelectorAll<HTMLElement>('.results .piece-row[tabindex]')];
+  return [...root.querySelectorAll<HTMLElement>('.results .piece-row .open-piece')];
 }
 
 export function librarySearchInput(root: ParentNode): HTMLInputElement | null {

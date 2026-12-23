@@ -43,7 +43,7 @@ export const PIECE_STATUSES: readonly { value: PieceStatus; label: string }[] = 
   { value: 'shelved', label: 'Shelved' },
 ];
 
-/** The library's filter. `current` is Learning and Playing, the first-time default. */
+/** The library's filter. `current` and `playing` remain for legacy links. */
 export type LibraryFilter = 'current' | 'all' | 'favorites' | PieceStatus;
 
 export const LIBRARY_FILTERS: readonly { value: LibraryFilter; label: string }[] = [

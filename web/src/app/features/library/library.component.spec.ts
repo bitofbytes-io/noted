@@ -13,7 +13,7 @@ describe('LibraryComponent', () => {
     });
     expect(await type('')).toEqual(['Nocturne', 'Prelude']);
     expect(await type('left hand')).toEqual(['Prelude']);
-    expect(root.querySelector('.results-count p')?.textContent?.replace(/\s+/g, ' ')).toContain(
+    expect(root.querySelector('.results p')?.textContent?.replace(/\s+/g, ' ')).toContain(
       '1 piece matching “left hand”',
     );
     expect(await type('waltz')).toEqual([]);
@@ -131,15 +131,15 @@ describe('LibraryComponent', () => {
     expect(aliasesInput().value).toBe('');
   });
 
-  it('keeps the shelved-only empty state when the search is just punctuation', async () => {
+  it('shows shelved pieces when the search is just punctuation', async () => {
     const { root, type } = await libraryFixture({
       rows: [testPiece({ id: 'shelved', title: 'Shelved', status: 'shelved' })],
     });
     const heading = () => root.querySelector('.empty-state h2')?.textContent;
-    expect(heading()).toBe('Nothing in Learning or Playing');
-    expect(await type(' % ')).toEqual([]);
-    expect(root.querySelector('.results-count p')?.textContent).not.toContain('matching');
-    expect(heading()).toBe('Nothing in Learning or Playing');
+    expect(heading()).toBeUndefined();
+    expect(await type(' % ')).toEqual(['Shelved']);
+    expect(root.querySelector('.results p')?.textContent).not.toContain('matching');
+    expect(heading()).toBeUndefined();
 
     await type('Dvořák');
     expect(heading()).toBe('No matching pieces');

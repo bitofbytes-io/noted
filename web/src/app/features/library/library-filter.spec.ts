@@ -1,4 +1,4 @@
-import { Subject } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { Piece } from '../../core/models';
 import { libraryFixture, TestPiece, testPiece } from './library-testing';
@@ -7,152 +7,91 @@ describe('LibraryComponent status and filter', () => {
   const row = (id: string, status: Piece['status'], favorite = false) =>
     testPiece({ id, title: `Piece ${id}`, status, favorite });
 
-  it('opens on the remembered filter and remembers a new choice from the menu', async () => {
-    const { api, root, render, titles, choose } = await libraryFixture({
+  it('opens on the remembered filter and remembers a new choice from the tabs', async () => {
+    const { api, root, titles, choose } = await libraryFixture({
       preferences: { libraryFilter: 'favorites' },
       rows: [row('a', 'shelved', true), row('b', 'playing'), row('c', 'shelved')],
     });
-    const button = () => root.querySelector('.filter-menu .menu-button') as HTMLButtonElement;
-    const options = () =>
-      [...root.querySelectorAll('.filter-menu .menu-options button')] as HTMLElement[];
     expect(titles()).toEqual(['Piece a']);
-    // The button shows only the choice; assistive technology hears "Show: Favorites".
-    expect(button().textContent?.trim()).toBe('Show: Favorites');
-    expect(button().querySelector('.sr-only')?.textContent).toBe('Show: ');
-    expect(root.querySelector('.search-row select')).toBeNull();
-
-    button().click();
-    await render();
-    expect(root.querySelector('.filter-menu [role="menu"]')?.getAttribute('aria-label')).toBe(
-      'Show',
-    );
-    expect(options().map((option) => option.textContent?.trim())).toEqual([
-      'Learning & Playing',
-      'All',
+    expect(root.querySelector('.filters [aria-pressed="true"]')?.textContent).toContain(
       'Favorites',
-      'Learning',
-      'Playing',
-      'Shelved',
-    ]);
-    const checked = options().filter((option) => option.getAttribute('aria-checked') === 'true');
-    expect(checked.map((option) => option.textContent?.trim())).toEqual(['Favorites']);
-
-    options()[5].click();
-    await render();
-    expect(button().textContent?.trim()).toBe('Show: Shelved');
-    expect(api.savePreferences).toHaveBeenCalledWith({ libraryFilter: 'shelved' });
-    // The library filters what it loaded; it does not ask the server again.
-    expect(titles()).toEqual(['Piece a', 'Piece c']);
-    expect(api.pieceSummaries).toHaveBeenCalledTimes(1);
-
-    // Choosing the current filter again does not save.
+    );
     await choose('filter', 'Shelved');
-    expect(api.savePreferences).toHaveBeenCalledTimes(1);
+    expect(titles()).toEqual(['Piece a', 'Piece c']);
+    await choose('filter', 'Shelved');
+    expect(api.savePreferences.mock.calls).toEqual([[{ libraryFilter: 'shelved' }]]);
+    expect(api.pieceSummaries).toHaveBeenCalledOnce();
   });
 
-  it('opens one menu at a time', async () => {
-    const { root, render } = await libraryFixture({ rows: [row('a', 'playing')] });
-    const menus = () => [...root.querySelectorAll('[role="menu"]')].map((menu) => menu.id);
-    (root.querySelector('.filter-menu .menu-button') as HTMLButtonElement).click();
-    await render();
-    expect(menus().length).toBe(1);
-    const filterMenu = menus()[0];
-    (root.querySelector('.sort-menu .menu-button') as HTMLButtonElement).click();
-    await render();
-    expect(menus().length).toBe(1);
-    expect(menus()[0]).not.toBe(filterMenu);
-  });
-
-  it('changes a status from the row and drops it when it leaves the filter', async () => {
-    const { api, root, render, titles } = await libraryFixture({
-      rows: [row('a', 'playing'), row('b', 'learning')],
+  it('keeps the sheet open as the piece leaves the filter', async () => {
+    const { api, details, action, titles, root } = await libraryFixture({
+      rows: [row('a', 'learning')],
+      preferences: { libraryFilter: 'learning' },
     });
-    expect(titles()).toEqual(['Piece a', 'Piece b']);
-    const select = root.querySelector('.row-status select') as HTMLSelectElement;
-    expect(select.value).toBe('playing');
-
-    select.value = 'learning';
-    select.dispatchEvent(new Event('change'));
-    await render();
-    expect(api.updatePiece).toHaveBeenLastCalledWith('a', { status: 'learning' });
-    expect(titles()).toEqual(['Piece a', 'Piece b']);
-
-    (root.querySelector('.row-status select') as HTMLSelectElement).value = 'shelved';
-    root.querySelector('.row-status select')!.dispatchEvent(new Event('change'));
-    await render();
-    expect(api.updatePiece).toHaveBeenLastCalledWith('a', { status: 'shelved' });
-    expect(titles()).toEqual(['Piece b']);
+    await details();
+    await action('Playing');
+    expect(api.updatePiece).toHaveBeenCalledWith('a', { status: 'playing' });
+    expect(titles()).toEqual([]);
+    expect(root.querySelector('.statuses [aria-pressed="true"]')?.textContent).toContain('Playing');
   });
-
-  it('saves rapid status changes on a row in order and never shows a stale reply', async () => {
-    const { api, root, render } = await libraryFixture({
-      preferences: { libraryFilter: 'all' },
+  it('saves rapid status changes in order without reverting to a stale reply', async () => {
+    const { api, details, action, root, render } = await libraryFixture({
       rows: [row('a', 'playing')],
     });
-    const inFlight = new Subject<TestPiece>();
-    api.updatePiece.mockImplementationOnce(() => inFlight);
-    const select = () => root.querySelector('.row-status select') as HTMLSelectElement;
-    const choose = async (status: string) => {
-      select().value = status;
-      select().dispatchEvent(new Event('change'));
-      await render();
-    };
-
-    await choose('learning');
-    await choose('shelved');
-    expect(api.updatePiece).toHaveBeenCalledTimes(1);
-    expect(select().value).toBe('shelved');
-
-    // The older reply arrives after the newer choice: it must not win.
-    inFlight.next(row('a', 'learning'));
-    inFlight.complete();
+    const first = new Subject<TestPiece>();
+    api.updatePiece.mockReturnValueOnce(first);
+    await details();
+    await action('Learning');
+    await action('Shelved');
+    expect(api.updatePiece).toHaveBeenCalledOnce();
+    const current = () => root.querySelector('.statuses [aria-pressed="true"]')?.textContent;
+    expect(current()).toContain('Shelved');
+    first.next(row('a', 'learning'));
+    first.complete();
     await vi.waitFor(() => expect(api.updatePiece).toHaveBeenCalledTimes(2));
     await render();
     expect(api.updatePiece.mock.calls).toEqual([
       ['a', { status: 'learning' }],
       ['a', { status: 'shelved' }],
     ]);
-    expect(select().value).toBe('shelved');
+    expect(current()).toContain('Shelved');
   });
-
-  it.each(['succeeds', 'fails'])(
-    'keeps a newer favorite when a delayed status change %s',
+  it.each(['status', 'favorite', 'offline'])(
+    'preserves concurrent changes after a delayed %s response',
     async (outcome) => {
-      const { api, root, render } = await libraryFixture({
-        preferences: { libraryFilter: 'all' },
+      const { api, details, action, root, render } = await libraryFixture({
         rows: [row('a', 'playing')],
       });
-      const status = new Subject<TestPiece>();
-      api.updatePiece.mockReturnValueOnce(status);
-      const select = root.querySelector('.row-status select') as HTMLSelectElement;
-      select.value = 'learning';
-      select.dispatchEvent(new Event('change'));
+      const first = new Subject<TestPiece>();
+      api.updatePiece.mockReturnValueOnce(first);
+      await details();
+      const favorite = outcome === 'favorite';
+      await action(favorite ? 'Add to favorites' : 'Learning');
+      await action(favorite ? 'Learning' : 'Add to favorites');
+      if (outcome === 'offline') first.error(new Error('offline'));
+      else first.next(row('a', favorite ? 'playing' : 'learning', favorite));
       await render();
-
-      (root.querySelector('[aria-label="Add to favorites"]') as HTMLButtonElement).click();
-      await render();
-      if (outcome === 'fails') status.error(new Error('offline'));
-      else status.next(row('a', 'learning'));
-      await render();
-      if (outcome === 'fails')
+      expect(root.querySelector('.statuses [aria-pressed="true"]')?.textContent).toContain(
+        outcome === 'offline' ? 'Playing' : 'Learning',
+      );
+      expect(root.querySelector('.actions')?.textContent).toContain('Remove from favorites');
+      if (outcome === 'offline')
         expect(root.querySelector('.notice')?.textContent).toContain('Offline.');
-      expect(select.value).toBe(outcome === 'fails' ? 'playing' : 'learning');
-      expect(root.querySelector('[aria-label="Remove from favorites"]')).not.toBeNull();
     },
   );
-
-  it('keeps a newer status when an earlier favorite change finishes', async () => {
-    const { api, root, render } = await libraryFixture({ rows: [row('a', 'playing')] });
-    const favorite = new Subject<TestPiece>();
-    api.updatePiece.mockReturnValueOnce(favorite);
-    root.querySelector<HTMLButtonElement>('[aria-label="Add to favorites"]')!.click();
-    const select = root.querySelector<HTMLSelectElement>('.row-status select')!;
-    select.value = 'learning';
-    select.dispatchEvent(new Event('change'));
-    await render();
-    favorite.next(row('a', 'playing', true));
-    await render();
-    expect(select.value).toBe('learning');
-    expect(root.querySelector('[aria-label="Remove from favorites"]')).not.toBeNull();
+  it('adds and undoes today without opening the reader', async () => {
+    const recordPractice = vi.fn().mockReturnValue(of(true)),
+      undoPractice = vi.fn().mockReturnValue(of(undefined));
+    const { details, action, root } = await libraryFixture({
+      rows: [row('a', 'playing')],
+      api: { recordPractice, undoPractice },
+    });
+    await details();
+    await action('I practiced');
+    await details();
+    expect(root.querySelector('.art')?.textContent).toContain('Stroke 1');
+    await action('Practiced today');
+    expect(undoPractice.mock.calls).toEqual(recordPractice.mock.calls);
+    expect(root.querySelector('.art')?.textContent).toContain('Stroke 0');
   });
 });

@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { Observable, Subject, of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PracticeService } from '../../core/practice.service';
 import { ApiService } from '../../core/api.service';
 import { PieceSummary } from '../../core/models';
 import { testPiece } from './library-testing';
@@ -45,7 +46,7 @@ describe('LibraryStore', () => {
   it('cancels a superseded load and keeps the newer rows', async () => {
     const stale = new Subject<PieceSummary[]>();
     const { api, store } = setup(of({}), stale);
-    expect(stale.observed).toBe(true);
+    await vi.waitFor(() => expect(stale.observed).toBe(true));
 
     const latest = new Subject<PieceSummary[]>();
     api.pieceSummaries.mockReturnValueOnce(latest);
@@ -64,15 +65,15 @@ describe('LibraryStore', () => {
   it('filters the loaded library as the query changes, without asking the server again', async () => {
     const { api, store } = setup(of({ libraryFilter: 'current', librarySort: 'title' }));
     await vi.waitFor(() => expect(store.loading()).toBe(false));
-    expect(store.visible().map((piece) => piece.id)).toEqual(['humoresque']);
+    expect(store.visible().map((piece) => piece.id)).toEqual(['shelved', 'humoresque']);
 
     store.query.set('satie');
     expect(store.searching()).toBe(true);
     expect(store.visible().map((piece) => piece.id)).toEqual(['shelved']);
-    // Punctuation alone is not a search, so the shelved piece leaves the default view.
+    // Punctuation alone is not a search, so all pieces return.
     store.query.set(' % ');
     expect(store.searching()).toBe(false);
-    expect(store.visible().map((piece) => piece.id)).toEqual(['humoresque']);
+    expect(store.visible().map((piece) => piece.id)).toEqual(['shelved', 'humoresque']);
     expect(api.pieceSummaries).toHaveBeenCalledTimes(1);
   });
 
@@ -137,5 +138,45 @@ describe('LibraryStore', () => {
       [{ libraryFilter: 'favorites' }],
     ]);
     expect(store.filter()).toBe('favorites');
+  });
+
+  it('advances at local midnight and refuses an action on a stale date after sleep', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(2026, 11, 31, 23, 59, 59));
+      const { store } = setup(of({}));
+      const start = store.today();
+      vi.advanceTimersByTime(1000);
+      expect(store.today()).toBe(start + 1);
+      vi.setSystemTime(new Date(2027, 0, 2, 9));
+      expect(await store.togglePractice(testPiece({ id: 'a', title: 'Waltz' }))).toBe(false);
+      expect(store.today()).toBe(start + 2);
+      expect(store.error()).toBe('');
+    } finally {
+      TestBed.resetTestingModule();
+      vi.useRealTimers();
+    }
+  });
+
+  it('lists after two seconds and refreshes after a slow practice write', async () => {
+    vi.useFakeTimers();
+    let complete!: (value: null) => void;
+    const write = new Promise<null>((resolve) => {
+      complete = resolve;
+    });
+    const take = vi.spyOn(PracticeService.prototype, 'take').mockReturnValue(write);
+    try {
+      const { api } = setup(of({}));
+      expect(api.pieceSummaries).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(api.pieceSummaries).toHaveBeenCalledOnce();
+      complete(null);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(api.pieceSummaries).toHaveBeenCalledTimes(2);
+    } finally {
+      take.mockRestore();
+      TestBed.resetTestingModule();
+      vi.useRealTimers();
+    }
   });
 });

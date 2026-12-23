@@ -25,9 +25,7 @@ export async function libraryFixture({
   const api = {
     session: vi.fn(() => of({ authenticated: true, authMode: 'development', development: true })),
     imports: vi.fn(() => of([])),
-    preferences: vi.fn(() =>
-      of({ libraryFilter: 'current', librarySort: 'title', ...preferences }),
-    ),
+    preferences: vi.fn(() => of({ libraryFilter: 'all', librarySort: 'composer', ...preferences })),
     savePreferences: vi.fn((change: Partial<Preferences>) => of(change)),
     pieceSummaries: vi.fn(() => of(rows.map(summaryOf))),
     continuePiece: vi.fn(() => of(null)),
@@ -61,7 +59,8 @@ export async function libraryFixture({
   await render();
 
   const input = root.querySelector<HTMLInputElement>('.search input')!;
-  const titles = () => [...root.querySelectorAll('.piece-row h2')].map((h) => h.textContent);
+  const titles = () =>
+    [...root.querySelectorAll('.piece-row strong')].map((h) => h.textContent?.trim());
   const type = async (text: string) => {
     input.value = text;
     input.dispatchEvent(new Event('input'));
@@ -69,14 +68,18 @@ export async function libraryFixture({
     return titles();
   };
   const choose = async (menu: 'filter' | 'sort', label: string) => {
-    const group = root.querySelector(`.${menu}-menu`)!;
-    group.querySelector<HTMLButtonElement>('.menu-button')!.click();
-    await render();
-    const options = [...group.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
-    options
-      .find((option) => option.querySelector('.menu-option span')?.textContent === label)!
-      .click();
+    const options = [...root.querySelectorAll<HTMLButtonElement>('.' + menu + 's button')];
+    options.find((button) => button.firstChild?.textContent?.trim() === label)!.click();
     await render();
   };
-  return { fixture, api, navigate, root, render, input, type, titles, choose };
+  const action = async (label: string) => {
+    const buttons = [...root.querySelectorAll<HTMLButtonElement>('.actions button')];
+    buttons.find((button) => button.textContent?.trim().startsWith(label))!.click();
+    await render();
+  };
+  const details = async () => {
+    root.querySelector<HTMLButtonElement>('.more')!.click();
+    await render();
+  };
+  return { fixture, api, navigate, root, render, input, type, titles, choose, action, details };
 }
