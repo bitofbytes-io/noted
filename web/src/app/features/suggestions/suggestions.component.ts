@@ -70,9 +70,14 @@ import { isKeyTerm, searchTerms } from '../../core/search';
       text-align: left;
       overflow-wrap: anywhere;
     }
-    .suggestion:hover,
     .suggestion:focus-visible {
-      background: var(--green-soft);
+      background: var(--subtle);
+      box-shadow: inset 3px 0 var(--red);
+    }
+    @media (hover: hover) {
+      .suggestion:hover {
+        background: var(--subtle);
+      }
     }
     strong {
       display: block;
