@@ -45,6 +45,7 @@ export function isPlain(edit: PageEdit): boolean {
     !edit.crop?.length &&
     !edit.corners?.length &&
     !edit.outputWidth &&
+    !edit.outputHeight &&
     !cleanupStrength(edit) &&
     !edit.fitEdges &&
     !edit.margins?.some(Boolean)
@@ -61,7 +62,8 @@ export function needsGeometry(edit: PageEdit): boolean {
     edit.y ||
     (edit.scale && edit.scale !== 1) ||
     edit.crop?.length ||
-    edit.outputWidth,
+    edit.outputWidth ||
+    edit.outputHeight,
   );
 }
 

@@ -1,9 +1,24 @@
-import { cleanupStrength } from './processing-algorithms';
+import { cleanupStrength, needsGeometry } from './processing-algorithms';
 import { errorMessage } from '../../core/api.service';
-import { EditManifest, MAX_PREPARED_PAGES } from '../../core/models';
+import {
+  EditManifest,
+  ImportDraft,
+  MAX_PREPARED_PAGES,
+  MAX_REWORKED_PAGES,
+} from '../../core/models';
 import type { PrepareStore } from './prepare.store';
 
 export const marginLabels = ['Top', 'Right', 'Bottom', 'Left'];
+
+export const adjustmentLimit = `You can adjust up to ${MAX_REWORKED_PAGES} pages in one score. Moving, removing and turning pages has no limit.`;
+
+/** Count output pages, including repeated photos, but not an edit's old value. */
+export function reworkedPages(draft: ImportDraft, exceptID?: string): number {
+  const photos = new Set(draft.sources.filter((a) => a.mime.startsWith('image/')).map((a) => a.id));
+  return draft.manifest.pages.filter(
+    (p) => p.id !== exceptID && (photos.has(p.sourceId) || needsGeometry(p)),
+  ).length;
+}
 
 /** The Pages step's edits to the draft manifest, with the Undo history they share. */
 export class PageEdits {
@@ -57,9 +72,21 @@ export class PageEdits {
     store.preview.schedule();
   }
 
+  canAdjust(): boolean {
+    const draft = this.store.draft();
+    if (!draft || !this.store.page) return false;
+    if (reworkedPages(draft, this.store.page.id) < MAX_REWORKED_PAGES) return true;
+    this.store.error.set(adjustmentLimit);
+    return false;
+  }
+
   changeAngle(value: number, input?: HTMLInputElement) {
     const page = this.store.page;
     if (!page || !Number.isFinite(value) || this.store.locked) return;
+    if (!this.canAdjust()) {
+      if (input) input.value = String(page.angle || 0);
+      return;
+    }
     const requested = value;
     value = Math.max(-10, Math.min(10, value));
     // ngModel may already hold the same clamped model value after another
@@ -72,9 +99,13 @@ export class PageEdits {
     this.changed();
   }
 
-  changeMargin(index: number, mm: number) {
+  changeMargin(index: number, mm: number, input?: HTMLInputElement) {
     const page = this.store.page;
     if (!page || !Number.isFinite(mm) || this.store.locked) return;
+    if (!this.canAdjust()) {
+      if (input) input.value = String(this.marginMM(index));
+      return;
+    }
     this.startGesture();
     const margins = [...(page.margins || [0, 0, 0, 0])];
     margins[index] = (Math.max(0, Math.min(50, mm)) * 72) / 25.4;
@@ -209,13 +240,15 @@ export class PageEdits {
           first < 1 ||
           last < first ||
           last > source.pageCount ||
-          last - first >= MAX_PREPARED_PAGES
+          pages.length + last - first >= MAX_PREPARED_PAGES
         )
           throw Error(`Choose a valid source range of at most ${MAX_PREPARED_PAGES} pages.`);
         for (let n = first; n <= last; n++) pages.push(n - 1);
       }
       if (!pages.length || pages.length > MAX_PREPARED_PAGES)
         throw Error(`Choose 1 to ${MAX_PREPARED_PAGES} pages.`);
+      if (source.mime.startsWith('image/') && pages.length > MAX_REWORKED_PAGES)
+        throw Error(adjustmentLimit);
       this.remember();
       d.manifest = {
         version: 1,

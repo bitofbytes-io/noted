@@ -9,7 +9,7 @@ import { ImslpSearch, isIMSLPWorkLink, linkIMSLPWork } from './prepare-imslp';
 import { PageEdits } from './prepare-page-edits';
 import { PreparePreview } from './prepare-preview';
 import { PrepareStep } from './prepare-rendering';
-import { PrepareTransfer } from './prepare-transfer';
+import { initialLimitNotice, PrepareTransfer } from './prepare-transfer';
 
 /** The DOM the store scrolls, focuses or reads; each child registers its element here. */
 export interface PrepareViews {
@@ -109,7 +109,7 @@ export class PrepareStore implements OnDestroy {
       replaced = true;
       this.dirty = false;
       this.saved.set('');
-      this.error.set('');
+      this.error.set(initialLimitNotice(d));
       if (d.finalized && d.pieceId) {
         await this.router.navigate(['/reader', d.pieceId]);
         return;

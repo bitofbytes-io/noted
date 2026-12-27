@@ -20,7 +20,7 @@ export class EdgeEditor {
   async begin(): Promise<void> {
     const store = this.store,
       page = store.page;
-    if (store.busy() || !page) return;
+    if (store.busy() || !page || !store.edits.canAdjust()) return;
     const session = ++this.session;
     document.getSelection()?.removeAllRanges();
     store.edits.endGesture();
@@ -68,6 +68,7 @@ export class EdgeEditor {
     const store = this.store,
       p = store.page;
     if (store.busy() || !p || !this.ready() || this.resetRequired()) return;
+    if (!store.edits.canAdjust()) return;
     store.edits.remember();
     const points = structuredClone(this.pending());
     delete p.crop;

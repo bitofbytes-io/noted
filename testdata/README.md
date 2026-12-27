@@ -35,3 +35,7 @@ JPEG dimensions. No uploaded user music or external edition is included.
 `fixtures/generate/high-resolution-photo.py` (Pillow). Its 4000×5000 pixels include
 thin staff lines, dots, faint gray pencil strokes and a color mark. It tests the
 bounded photo-correction working resolution and unchanged JPEG passthrough.
+
+`page-geometry-vectors.json` contains hand-written, synthetic page settings shared
+by the Go manifest validator and the web PDF worker. The long PDF tests generate
+blank or numbered pages and synthetic shared resources in memory.

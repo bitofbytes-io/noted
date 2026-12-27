@@ -69,7 +69,11 @@ describe('PrepareComponent', () => {
   });
 
   it('limits a chosen source range to the preparation page limit', () => {
-    const source = { id: 'book', mime: 'application/pdf', pageCount: 40 } as ImportAsset;
+    const source = {
+      id: 'book',
+      mime: 'application/pdf',
+      pageCount: MAX_PREPARED_PAGES + 2,
+    } as ImportAsset;
     store.draft.set({ ...structuredClone(draft), sources: [source] });
     store.rangeSourceId = source.id;
     store.rangeText = `1-${MAX_PREPARED_PAGES + 1}`;

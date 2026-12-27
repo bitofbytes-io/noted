@@ -93,17 +93,18 @@ describe('PrepareImslpComponent chosen work and drop', () => {
       width: 0,
       height: 0,
     };
-    const uploadImport = vi.fn((current: ImportDraft) =>
-      of({
+    const uploadImport = vi.fn((current: ImportDraft) => {
+      const id = `imslp-${current.revision}`;
+      return of({
         ...structuredClone(current),
         revision: current.revision + 1,
-        sources: [source],
+        sources: [...current.sources, { ...source, id }],
         manifest: {
           version: 1 as const,
-          pages: [{ id: 'page-1', sourceId: source.id, page: 0 }],
+          pages: [...current.manifest.pages, { id: `page-${id}`, sourceId: id, page: 0 }],
         },
-      }),
-    );
+      });
+    });
     Reflect.set(api, 'uploadImport', uploadImport);
     fixture.detectChanges();
     const article = fixture.nativeElement.querySelector('article.imslp') as HTMLElement;

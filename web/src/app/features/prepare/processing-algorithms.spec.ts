@@ -1,3 +1,4 @@
+import geometry from '../../../../../testdata/page-geometry-vectors.json';
 import { describe, expect, it } from 'vitest';
 import { PageEdit } from '../../core/models';
 import {
@@ -256,4 +257,8 @@ describe('processing algorithms', () => {
       );
     });
   });
+});
+
+it.each(geometry)('matches the API geometry rule for $edit', ({ edit, reworked }) => {
+  expect(needsGeometry(page(edit))).toBe(reworked);
 });

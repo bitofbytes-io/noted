@@ -102,9 +102,41 @@ func ValidateIMSLP(value string) error {
 	}
 	return nil
 }
+
+// Keep in sync with needsGeometry in processing-algorithms.ts. A quarter
+// turn changes only the page dictionary and does not require a new canvas.
+func needsGeometry(p PageEdit) bool {
+	for _, m := range p.Margins {
+		if m != 0 {
+			return true
+		}
+	}
+	return p.FitEdges || p.Angle != 0 || p.X != 0 || p.Y != 0 ||
+		(p.Scale != 0 && p.Scale != 1) || len(p.Crop) != 0 || p.OutputWidth != 0 || p.OutputHeight != 0
+}
+
+func reworkedPages(manifest EditManifest, sources []ImportAsset) int {
+	photos := make(map[string]bool)
+	for _, source := range sources {
+		if source.MIME != "application/pdf" {
+			photos[source.ID] = true
+		}
+	}
+	count := 0
+	for _, page := range manifest.Pages {
+		if photos[page.SourceID] || needsGeometry(page) {
+			count++
+		}
+	}
+	return count
+}
+
 func validateManifest(manifest EditManifest, sources []ImportAsset, allowEmpty bool) error {
 	if manifest.Version != 1 || len(manifest.Pages) > MaxPreparedPages || (!allowEmpty && len(manifest.Pages) == 0) {
 		return invalid("manifest must contain 1 to %d pages and version 1", MaxPreparedPages)
+	}
+	if reworkedPages(manifest, sources) > MaxReworkedPages {
+		return invalid("a score can contain up to %d photos and adjusted PDF pages combined", MaxReworkedPages)
 	}
 	assets := map[string]ImportAsset{}
 	for _, a := range sources {

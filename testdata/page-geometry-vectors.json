@@ -1,0 +1,14 @@
+[
+  {"edit": {}, "reworked": false},
+  {"edit": {"rotation": 90, "scale": 1}, "reworked": false},
+  {"edit": {"rotation": 180, "scale": 0, "margins": [0,0,0,0]}, "reworked": false},
+  {"edit": {"rotation": 270, "crop": [], "angle": 0}, "reworked": false},
+  {"edit": {"scale": 0.9}, "reworked": true},
+  {"edit": {"angle": -0.1}, "reworked": true},
+  {"edit": {"margins": [0,0,0,1]}, "reworked": true},
+  {"edit": {"fitEdges": true}, "reworked": true},
+  {"edit": {"x": 0.2}, "reworked": true},
+  {"edit": {"y": -0.2}, "reworked": true},
+  {"edit": {"outputWidth": 600, "outputHeight": 850}, "reworked": true},
+  {"edit": {"crop": [0,0,1,1], "rotation": 90}, "reworked": true}
+]
