@@ -40,12 +40,12 @@ they remain in git history as historical context only.
   token, one route; each shared PDF creates a new draft; the signed template
   is served at `/send-to-noted.shortcut`).
   The tool proof was manually approved before app implementation.
-- Recital counts one practice per piece per local day on a successful score
-  open, with manual mark and undo. Practice days are private to the piece owner.
-  Readiness and paintings reflect these dates only.
-- Time tracking, lessons, OMR, MusicXML, playback, annotations, direct IMSLP
-  download automation, curved-page correction, photo stitching, sharing, and
-  offline mode remain deferred.
+- The library groups all pieces by composer. Recent uses saved reader state.
+  Keep historical practice days unused in the database. Leave migrations
+  15–17 applied and preserve stored appearances, preferences and statuses.
+- Practice tracking, time tracking, lessons, OMR, MusicXML, playback,
+  annotations, direct IMSLP download automation, curved-page correction,
+  photo stitching, sharing, and offline mode remain deferred.
 
 ## Safety
 

@@ -13,7 +13,6 @@ import (
 )
 
 type Backend interface {
-	SetPractice(context.Context, string, string, string, bool) (bool, error)
 	ListPieces(context.Context, string, app.ListOptions) ([]app.Piece, error)
 	SaveAppearances(context.Context, string, []app.AppearanceChange) error
 	ListPieceSummaries(context.Context, string, app.ListOptions) ([]app.PieceSummary, error)
@@ -111,8 +110,6 @@ func newRouter(handler *Handler) http.Handler {
 				router.Head("/pdf", handler.servePDF)
 				router.Get("/pdf/download", handler.downloadPDF)
 				router.Head("/pdf/download", handler.downloadPDF)
-				router.Put("/practices/{date}", handler.practice)
-				router.Delete("/practices/{date}", handler.practice)
 				router.Get("/reader-state", handler.getReaderState)
 				router.Put("/reader-state", handler.putReaderState)
 			})

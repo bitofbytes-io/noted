@@ -11,7 +11,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -173,6 +175,14 @@ func TestExportMetadataAndEmptyArchive(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			wantColumns := []string{
+				"id", "title", "composer", "aliases", "favorite", "status", "sourceUrl", "listeningUrl",
+				"notes", "createdAt", "updatedAt", "pdfPath", "originalFilename", "sizeBytes",
+				"checksumSha256", "pageCount", "uploadedAt", "readerState", "opus", "musicKey",
+			}
+			if len(rows) == 0 || !slices.Equal(rows[0], wantColumns) {
+				t.Fatal("unexpected CSV header or column order")
+			}
 			if manifest.SchemaVersion != 1 || !snapshot.committed {
 				t.Fatal("missing version/commit")
 			}
@@ -181,6 +191,19 @@ func TestExportMetadataAndEmptyArchive(t *testing.T) {
 					t.Fatal("invalid empty export")
 				}
 				return
+			}
+			// Check the public JSON keys independently of the writer's DTO.
+			var raw struct {
+				Pieces []map[string]json.RawMessage `json:"pieces"`
+			}
+			if err := json.Unmarshal(files["library.json"], &raw); err != nil {
+				t.Fatal(err)
+			}
+			wantKeys := []string{"aliases", "composer", "createdAt", "favorite", "id", "listeningUrl", "musicKey", "notes", "opus", "pdf", "readerState", "sourceUrl", "status", "title", "updatedAt"}
+			for _, piece := range raw.Pieces {
+				if got := slices.Sorted(maps.Keys(piece)); !slices.Equal(got, wantKeys) {
+					t.Fatalf("unexpected JSON fields: %v", got)
+				}
 			}
 			if len(manifest.Pieces) != 2 || manifest.Pieces[0].ReaderState != nil || manifest.Pieces[1].PDF != nil {
 				t.Fatal("synthesized or missing metadata")

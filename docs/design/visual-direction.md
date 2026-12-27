@@ -1,45 +1,69 @@
-# Recital
+# Noted visual direction
+
+Design for a pianist reading across a music stand. The cream page, dark ink
+and forest-green actions carry through sign-in, the library, Prepare,
+Composers and dialogs. Use the [design tokens](design-tokens.md) and
+[approved mockups](green/mockups/) for layout and type.
 
 ## Library
 
-Keep the music easy to find at the piano. Search, Add and account stay above
-the scrollable list. Keep the background white and the headings bold. Use
-red for the poster, selected tabs and ready rings. The same square controls,
-Archivo type and black primary buttons carry through sign-in, Prepare,
-Composers and dialogs.
+Keep search, Favorites, Add piece and the account button above the scrolling
+list. Add piece is the only solid green button in this header. Leave search
+unfocused on arrival so the keyboard stays closed. Account opens the existing
+dialog with Browse composers. Show the Dev marker in development.
 
-Show the most recently opened scores with a PDF above the list, followed by
-unfinished drafts. Each recent tile has one painting. Only draw visible
-paintings and let long titles wrap. Keep artwork out of the list. A row has
-five quarter rings, a title, optional heart, supporting details and recent
-practice text. The row opens the score directly. A piece without a PDF opens
-the editor.
+| Viewport in CSS pixels | Header |
+| --- | --- |
+| At least 700 wide and 1000 tall | Masthead, large Library heading, then search and Favorites |
+| At least 760 wide and under 1000 tall | One line with Noted, search, Favorites, account and Add piece |
+| Other sizes | Masthead, then search and Favorites |
 
-Each exact composer spelling gets one heading. Keep the best search result
-black with white text. Enter opens it. Group matching pieces under the
-composer of each successive best match. The details button opens a sheet
-with a painting, completed paintings, six months of daily marks and actions.
-Show actions first on phones. Account links to the composer merge tool.
+Keep a single accessible Library heading even when visually hidden. Below
+560px show Favorites as a heart with its accessible name. Only the account
+name may truncate.
 
-## Tonight you could play
+Show unfinished drafts first, with a short description and Finish it.
+Recent shows up to three scores with PDFs, ordered by the latest reader
+save. On phones the tiles scroll sideways. Omit empty sections and hide
+both sections during search or while filtering favorites.
 
-List ready scores that have a PDF, strongest first. Include Shelved pieces.
-Show piece and page totals. From the innermost ring outward, seven rings
-represent Monday through Sunday. For a practiced day, the black arc covers
-the smaller of 82% and 16% plus 11% per distinct piece. Other rings stay
-faint white. Describe only recent practice. Avoid grades, streaks and warnings.
+Group the full list by composer surname, with unknown composers last. Use
+the surname alone unless spellings would collide or the search matched a
+given name. Within each composer, sort titles numerically. For more than
+24 pieces, offer a letter strip when there is room. Tap or drag to jump.
+Mark the current initial in green as the list scrolls. Hide the strip
+during search or while filtering favorites.
 
-The poster stays on the right above 900px. At narrower widths it starts as a
-red bar before the list. Show all expands it. A new arrival expands it too.
-The first day shows pencil sketches and an empty poster without sample history.
+Each row shows the title and an opus or key. On phones put the composer
+above the group and the supporting text below the title. The heart toggles
+Favorite and the pencil opens Edit details. The rest opens the score.
+A piece marked “No PDF yet” opens Edit details. Put Listen beside the saved
+listening URL inside that dialog.
 
-## Returning from a score
+Underline matches in green and show a matching alias in place of the opus
+or key. Order composer groups by their strongest match. Arrow keys move
+through displayed rows and Enter opens the best match. If there are no
+exact results, say “Nothing in your library matches.” Show Similar matches
+when available and offer an IMSLP search after the results. Returning from
+a score restores search, Favorites and the visible list position.
 
-For a newly recorded day, dim the library and grow the painting for 400ms.
-Draw its next stroke from 500 to 1350ms. Shrink back from 1700 to 2100ms,
-then fill the rings over 900ms. A new poster entry arrives at 2950ms.
-Taps and keys dismiss the animation and still perform their normal action.
-Reduced motion skips directly to the result. Never show the reward over music.
+## Adding music
+
+Give each source one large row with an icon and brief explanation. Offer
+photographs, PDF files and IMSLP. Allow drops across the screen. Keep
+Add details without a PDF quiet. Show limits when reached.
+
+New PDFs normally go straight to “What is it?”. Photos, existing pieces
+with pages and incomplete selections go through Pages. On the naming
+screen place the first page, page count and Edit pages on the left. On
+the right place Title, Composer, Favorite, collapsed More details and
+the save actions. Below 700px put the form first. Use “Save your changes”
+for an existing piece.
+
+Save and play opens the reader. Just save scrolls to the row and tints it
+briefly. If a duplicate is found, show both saved copies before leaving.
+Use Cancel for empty drafts and Finish later for work in progress.
+Keep Discard separate and ask for confirmation.
 
 ## Reader
 
@@ -49,7 +73,7 @@ Reduced motion skips directly to the result. Never show the reward over music.
 - The top bar and compact dark toolbar auto-hide after three seconds of true
   inactivity. Score taps and genuine fine-pointer movement then reveal only a
   circular, 44px-minimum controls bubble above the lower-right safe area.
-  Activating the bubble opens both bars; activity inside them resets the hide
+  Activating the bubble opens both bars. Activity inside them resets the hide
   timer. Scrolling, touch-panning, and auto-scroll motion leave them hidden.
 - The full toolbar floats above the bottom safe area and wraps into stable rows
   on narrow phones. The bubble is absent while the toolbar is open, so the two
@@ -62,26 +86,19 @@ Reduced motion skips directly to the result. Never show the reward over music.
   highlighting, annotation entry, or practice UI.
 - Auto-scroll pages retain clear gaps and render only near the viewport.
 
-## Responsive behavior
-
-- Primary touch targets are at least 44px.
-- The target is a 13-inch iPad in portrait, with desktop and phone layouts also
-  remaining complete and non-overlapping.
-- The library search/filter row stacks on phones.
-- Reader controls may wrap but must never hide a required control off-screen.
-- Safe-area insets are applied to the reader bars, modal footer, and page shell.
-
 ## Device verification
 
-Touch WebKit checks cover 1366×954, 1024×1292, 1194×760, 834×1120,
-1133×670, 744×1059, 678×954, 375×954, 390×664 and 844×340. They cover
-the responsive layout. A fixture PDF checks reader return and practice.
+Use the [viewport matrix](green/PLAN.md#sizes) for Chromium and touch WebKit.
+Check rotation and Split View with a search, a scrolled list and an open
+dialog. Keep the viewport free of sideways scrolling. Reader controls may
+wrap and must stay reachable above the safe area.
 
-The following physical checks remain unverified on a 13-inch iPad.
+Record physical checks separately on a 13-inch iPad.
 
-- Find five pieces in Safari in both orientations and Split View. Repeat
-  from the Home Screen and check VoiceOver navigation and readiness labels.
-- Rotate while searching, viewing details and reading a score.
-- Turn pages with a Bluetooth pedal. Confirm one practice for the day.
-- Lock the device or close Safari after opening a score and verify persistence.
-- Judge the brightness of the red poster at the piano in evening light.
+- Find and open five known pieces in both orientations. Check VoiceOver,
+  the Home Screen icon and legibility from the bench in evening light.
+- Add a PDF longer than ten pages from Files, an IMSLP download, a shared
+  PDF through Send to Noted and two photographed pages. Check the camera
+  and photo library choices on iPhone and iPad.
+- Turn pages with a Bluetooth pedal. Leave the score, check Recent and
+  reopen it to verify the saved position.

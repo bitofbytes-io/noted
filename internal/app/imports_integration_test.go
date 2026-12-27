@@ -858,3 +858,45 @@ func TestIntegrationPhotoPageLimit(t *testing.T) {
 		t.Fatalf("add PDF after photos: %v, %d pages", err, len(d.Manifest.Pages))
 	}
 }
+
+func TestIntegrationLibraryAfterPDFReplacement(t *testing.T) {
+	ctx, s, owner, other := exportIntegrationSetup(t)
+	pdf := ExercisePDF(t)
+	p, err := s.CreatePiece(ctx, owner, PieceInput{Title: "Exercise"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := p.ID
+	if _, err := s.CreateImport(ctx, other, CreateImport{PieceID: id}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("another owner could prepare this piece: %v", err)
+	}
+	// Attach and then replace a PDF on the same piece.
+	for i := 0; i < 2; i++ {
+		d, err := s.CreateImport(ctx, owner, CreateImport{PieceID: id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			d, err = s.UploadImportSource(ctx, owner, d.ID, "exercise.pdf", d.Revision, bytes.NewReader(pdf))
+			if err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			d.Manifest.Pages[0].Rotation = 90
+			d, err = s.UpdateImport(ctx, owner, d.ID, UpdateImport{Revision: d.Revision, Metadata: d.Metadata, Manifest: d.Manifest})
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err = s.FinalizeImport(ctx, owner, d.ID, d.Revision, bytes.NewReader(pdf)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := s.ListPieceSummaries(ctx, owner, ListOptions{Sort: SortTitle})
+	if err != nil || len(rows) != 1 || rows[0].ID != id || rows[0].PDF == nil || rows[0].LastPlayedAt != nil {
+		t.Fatalf("unexpected summary after replacement: %+v %v", rows, err)
+	}
+	if _, err = s.GetPiece(ctx, other, id); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("foreign piece after replacement: %v", err)
+	}
+}
