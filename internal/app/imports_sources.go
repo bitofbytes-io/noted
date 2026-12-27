@@ -92,7 +92,12 @@ func (s *Service) attachSource(ctx context.Context, tx pgx.Tx, owner string, d I
 		return d, err
 	}
 	d.Sources = append(d.Sources, a)
-	for n := 0; n < source.pages && len(d.Manifest.Pages) < MaxPreparedPages; n++ {
+	// Keep the complete source available for replacement and range selection.
+	count := min(source.pages, MaxPreparedPages-len(d.Manifest.Pages))
+	if source.mime != "application/pdf" && reworkedPages(d.Manifest, d.Sources) >= MaxReworkedPages {
+		count = 0
+	}
+	for n := range count {
 		d.Manifest.Pages = append(d.Manifest.Pages, PageEdit{ID: uuid.NewString(), SourceID: a.ID, Page: n})
 	}
 	if d.Metadata.Title == "" && !d.IMSLPAutoFill.TitleEdited {

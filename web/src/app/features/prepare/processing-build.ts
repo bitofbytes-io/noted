@@ -118,6 +118,7 @@ async function checkInk(
 interface LoadedSource {
   bytes: ArrayBuffer;
   doc: PDFDocument;
+  copies: Map<number, PDFPage>;
 }
 
 export async function build(
@@ -172,13 +173,29 @@ export async function build(
     let source = pdfSources.get(asset.id);
     if (!source) {
       const bytes = await read(asset.id);
-      source = {
-        bytes,
-        doc: isPDF
-          ? await PDFLib.PDFDocument.load(bytes, { updateMetadata: false })
-          : await photoPDF(bytes, edit),
-      };
-      if (isPDF) pdfSources.set(asset.id, source);
+      const doc = isPDF
+        ? await PDFLib.PDFDocument.load(bytes, { updateMetadata: false })
+        : await photoPDF(bytes, edit);
+      const copies = new Map<number, PDFPage>();
+      source = { bytes, doc, copies };
+      if (isPDF) {
+        // Each copyPages call starts a fresh resource cache. Batch this source
+        // so shared fonts and images are copied once. Key by output position:
+        // the same input page can appear twice with different rotations.
+        const positions: number[] = [];
+        const indices: number[] = [];
+        manifest.pages.forEach((page, index) => {
+          if (page.sourceId === asset.id && !needsGeometry(page)) {
+            positions.push(index);
+            indices.push(page.page);
+          }
+        });
+        if (indices.length) {
+          const batch = await out.copyPages(doc, indices);
+          batch.forEach((copy, n) => copies.set(positions[n], copy));
+        }
+        pdfSources.set(asset.id, source);
+      }
     }
     const { doc } = source,
       original: PDFPage = doc.getPage(isPDF ? edit.page : 0);
@@ -186,7 +203,7 @@ export async function build(
     if (!remaining.get(asset.id)) pdfSources.delete(asset.id); // release after this page
 
     if (!needsGeometry(edit)) {
-      const [copy] = await out.copyPages(doc, [isPDF ? edit.page : 0]);
+      const copy = isPDF ? source.copies.get(i)! : (await out.copyPages(doc, [0]))[0];
       copy.setRotation(PDFLib.degrees((copy.getRotation().angle + (edit.rotation || 0)) % 360));
       out.addPage(copy);
       continue;

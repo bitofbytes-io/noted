@@ -24,7 +24,7 @@ func TestChangedPieceConflictGuidance(t *testing.T) {
 func TestTooManyPagesIsAValidationError(t *testing.T) {
 	response := httptest.NewRecorder()
 	handleError(response, app.ErrTooManyPages)
-	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "up to 10 pages") {
+	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "up to 200 pages") {
 		t.Fatalf("page limit response: %d %s", response.Code, response.Body.String())
 	}
 }

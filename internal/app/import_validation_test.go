@@ -254,3 +254,50 @@ func TestPreparationStrengthAndMarginValidation(t *testing.T) {
 		t.Fatalf("zero override lost: %s %v", data, err)
 	}
 }
+
+func TestPageGeometryVectors(t *testing.T) {
+	data, err := os.ReadFile("../../testdata/page-geometry-vectors.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vectors []struct {
+		Edit     PageEdit
+		Reworked bool
+	}
+	if err := json.Unmarshal(data, &vectors); err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range vectors {
+		if needsGeometry(v.Edit) != v.Reworked {
+			t.Errorf("geometry mismatch for %+v", v.Edit)
+		}
+	}
+}
+
+func TestReworkedPageLimit(t *testing.T) {
+	pdf := ImportAsset{ID: "25c675db-6d18-4d36-b9e1-2810a859b199", MIME: "application/pdf", PageCount: 200}
+	photo := ImportAsset{ID: "6ef51ac0-79e3-4360-a968-9512c3a58663", MIME: "image/jpeg", PageCount: 1}
+	for _, photos := range []int{0, 5, 10, 11} {
+		manifest := EditManifest{Version: 1}
+		for i := range 200 {
+			p := PageEdit{ID: fmt.Sprintf("d10a2d43-bde2-4249-b645-%012d", i), SourceID: pdf.ID, Page: i, Rotation: 90}
+			if i < photos {
+				p.SourceID = photo.ID
+				p.Page = 0
+			} else if i < 10 {
+				p.Angle = 1
+			}
+			manifest.Pages = append(manifest.Pages, p)
+			if i == 9 || i == 10 || i == 199 {
+				err := validateManifest(manifest, []ImportAsset{pdf, photo}, false)
+				if (err != nil) != (photos == 11 && i >= 10) {
+					t.Fatalf("%d photos, %d pages: %v", photos, i+1, err)
+				}
+			}
+		}
+		manifest.Pages[199].FitEdges = true
+		if err := validateManifest(manifest, []ImportAsset{pdf, photo}, true); err == nil {
+			t.Fatal("autosave accepted too many reworked pages")
+		}
+	}
+}

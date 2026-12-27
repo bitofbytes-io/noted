@@ -36,13 +36,13 @@
     <legend>Straighten</legend>
     <label class="slider">
       <input
+        #angleSlider
         type="range"
         min="-10"
         max="10"
         step=".1"
         [ngModel]="p.angle || 0"
-        (ngModelChange)="edits.changeAngle(+$event)"
-        (pointerdown)="edits.startGesture()"
+        (ngModelChange)="edits.changeAngle(+$event, angleSlider)"
         (pointerup)="edits.endGesture()"
         (pointercancel)="edits.endGesture()"
         (keyup)="edits.endGesture()"
@@ -76,13 +76,14 @@
         <label class="field">
           <span>{{ label }} (mm)</span>
           <input
+            #marginInput
             class="tabular"
             type="number"
             min="0"
             max="50"
             step="1"
             [ngModel]="edits.marginMM(i)"
-            (ngModelChange)="edits.changeMargin(i, +$event)"
+            (ngModelChange)="edits.changeMargin(i, +$event, marginInput)"
             (blur)="edits.endGesture()"
             [attr.aria-label]="label + ' margin in millimetres'"
           />

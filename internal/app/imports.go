@@ -24,9 +24,12 @@ const maxOpenDrafts = 20
 // MaxPreparedPages caps the pages in one preparation draft. A saved score with
 // more pages cannot be opened for preparation, so a draft never starts from a
 // partial copy that would replace the full PDF on an unchanged save.
-const MaxPreparedPages = 10
+const MaxPreparedPages = 200
 
-var ErrTooManyPages = invalid("page editing supports scores of up to %d pages, so a longer score's PDF cannot be changed in Noted", MaxPreparedPages)
+// MaxReworkedPages bounds the cost of processing photos and redrawing PDF pages.
+const MaxReworkedPages = 10
+
+var ErrTooManyPages = invalid("you can edit or replace PDFs for scores of up to %d pages", MaxPreparedPages)
 
 // The import code is split by concern: imports_drafts.go (draft CRUD),
 // imports_sources.go (source upload and download), imports_finalize.go (saving

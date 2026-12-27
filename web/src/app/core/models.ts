@@ -117,7 +117,8 @@ export interface ReaderState {
 }
 
 /** Mirrors MaxPreparedPages in internal/app/imports.go. */
-export const MAX_PREPARED_PAGES = 10;
+export const MAX_PREPARED_PAGES = 200;
+export const MAX_REWORKED_PAGES = 10;
 
 export interface PageEdit {
   fitEdges?: boolean;

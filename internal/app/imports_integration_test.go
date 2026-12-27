@@ -749,3 +749,79 @@ func TestIntegrationRecoverUncertainWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestIntegrationLongPDFIntake(t *testing.T) {
+	ctx, pool := IntegrationPool(t, 30*time.Second, 0)
+	s := IntegrationService(t, pool)
+	owner := integrationOwner(t, ctx, pool)
+	for _, count := range []int{10, 11, 14, 60, 200, 201} {
+		data := blankPDF(count)
+		sent, err := s.ShortcutImport(ctx, owner, "book.pdf", bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := s.GetImport(ctx, owner, sent.DraftID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d.Sources[0].PageCount != count || len(d.Manifest.Pages) != min(count, 200) {
+			t.Fatalf("%d pages in source, got %d pages in draft", count, len(d.Manifest.Pages))
+		}
+		if count > 200 {
+			continue
+		}
+		piece, err := s.FinalizeImport(ctx, owner, d.ID, d.Revision, bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(readPiecePDF(t, ctx, s, owner, piece.ID), data) {
+			t.Fatalf("%d pages changed", count)
+		}
+		edit, err := s.CreateImport(ctx, owner, CreateImport{PieceID: piece.ID})
+		if err != nil || len(edit.Manifest.Pages) != count {
+			t.Fatalf("open %d-page score for editing: %v", count, err)
+		}
+		replacement := blankPDF(14)
+		edit, err = s.UploadImportSource(ctx, owner, edit.ID, "replacement.pdf", edit.Revision, bytes.NewReader(replacement))
+		if err != nil {
+			t.Fatal(err)
+		}
+		source := edit.Sources[len(edit.Sources)-1]
+		pages := make([]PageEdit, 14)
+		for n := range pages {
+			pages[n] = PageEdit{ID: fmt.Sprintf("d10a2d43-bde2-4249-b645-%012d", n), SourceID: source.ID, Page: n}
+		}
+		edit, err = s.UpdateImport(ctx, owner, edit.ID, UpdateImport{Revision: edit.Revision, Metadata: edit.Metadata, Manifest: EditManifest{Version: 1, Pages: pages}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		saved, err := s.FinalizeImport(ctx, owner, edit.ID, edit.Revision, bytes.NewReader(replacement))
+		if err != nil || saved.ID != piece.ID || !bytes.Equal(readPiecePDF(t, ctx, s, owner, piece.ID), replacement) {
+			t.Fatalf("replace %d-page score: %v", count, err)
+		}
+	}
+}
+
+func TestIntegrationPhotoPageLimit(t *testing.T) {
+	ctx, pool := IntegrationPool(t, 30*time.Second, 0)
+	s := IntegrationService(t, pool)
+	owner := integrationOwner(t, ctx, pool)
+	data, err := os.ReadFile("../../testdata/fixtures/noted-photo-exif-6.jpg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := s.CreateImport(ctx, owner, CreateImport{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for n := 1; n <= 11; n++ {
+		d, err = s.UploadImportSource(ctx, owner, d.ID, "photo.jpg", d.Revision, bytes.NewReader(data))
+		if err != nil || len(d.Manifest.Pages) != min(10, n) {
+			t.Fatalf("photo %d: %v, %d pages", n, err, len(d.Manifest.Pages))
+		}
+	}
+	d, err = s.UploadImportSource(ctx, owner, d.ID, "score.pdf", d.Revision, bytes.NewReader(blankPDF(60)))
+	if err != nil || len(d.Manifest.Pages) != 70 {
+		t.Fatalf("add PDF after photos: %v, %d pages", err, len(d.Manifest.Pages))
+	}
+}

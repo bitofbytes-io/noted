@@ -1,10 +1,39 @@
 import { firstValueFrom } from 'rxjs';
 import { errorMessage } from '../../core/api.service';
-import { MAX_PREPARED_PAGES } from '../../core/models';
+import { ImportDraft, MAX_PREPARED_PAGES, MAX_REWORKED_PAGES } from '../../core/models';
 import { measureAsync } from '../../core/performance';
 import { IMSLPAddedFile, chosenIMSLPWork, imslpFileMatch } from './prepare-imslp';
 import { isProcessingStopped, preparedPhotoKey } from './prepare-processing';
+import { adjustmentLimit, reworkedPages } from './prepare-page-edits';
 import type { PrepareStore } from './prepare.store';
+
+function pdfLimit(total: number): string {
+  return `This PDF has ${total} pages. Noted took the first ${MAX_PREPARED_PAGES}. Use Choose source pages to pick others.`;
+}
+
+// Send to Noted creates the draft before Prepare opens. Only describe the
+// first pages when they are still the actual selection.
+export function initialLimitNotice(d: ImportDraft): string {
+  const [source] = d.sources;
+  const pages = d.manifest.pages;
+  return d.sources.length === 1 &&
+    source.pageCount > MAX_PREPARED_PAGES &&
+    pages.length === MAX_PREPARED_PAGES &&
+    pages.every((p, i) => p.sourceId === source.id && p.page === i)
+    ? pdfLimit(source.pageCount)
+    : '';
+}
+
+const pageLimit = `A score can hold ${MAX_PREPARED_PAGES} pages, so some were not added. Use Choose source pages to pick others.`;
+function photoLimitNotice(d: ImportDraft, replaceID?: string): string {
+  if (reworkedPages(d, replaceID) < MAX_REWORKED_PAGES) return '';
+  if (replaceID) return `The page was not replaced. ${adjustmentLimit}`;
+  const photos = new Set(d.sources.filter((a) => a.mime.startsWith('image/')).map((a) => a.id));
+  const count = d.manifest.pages.filter((p) => photos.has(p.sourceId)).length;
+  return count >= MAX_REWORKED_PAGES
+    ? `A score can hold ${MAX_REWORKED_PAGES} photos, so some were not added.`
+    : `Some photos were not added. ${adjustmentLimit}`;
+}
 
 /**
  * The two operations that move the draft's bytes: adding or replacing pages from
@@ -41,7 +70,7 @@ export class PrepareTransfer {
     this.skipRemainingUploads = false;
     this.syncCancellable();
     const uploadGeneration = ++this.uploadGeneration;
-    let pagesOmitted = false;
+    const notices = new Set<string>();
     try {
       store.applyIMSLP();
       await store.persist();
@@ -50,6 +79,15 @@ export class PrepareTransfer {
       for (const [i, file] of files.entries()) {
         if (uploadGeneration !== this.uploadGeneration) break;
         const d = store.draft()!;
+        // Skip known excess photos before uploading. The server checks the
+        // actual bytes, so also check its result for missing or inaccurate MIME types.
+        if (file.type === 'image/jpeg' || file.type === 'image/png') {
+          const notice = photoLimitNotice(d, this.replaceID);
+          if (notice) {
+            notices.add(notice);
+            continue;
+          }
+        }
         if (file.size > d.maxFileBytes)
           throw Error(
             `${file.name} exceeds the ${Math.round(d.maxFileBytes / 1048576)} MiB file limit.`,
@@ -57,22 +95,29 @@ export class PrepareTransfer {
         store.progress.set(`Adding ${i + 1} of ${files.length}: ${file.name}`);
         const oldCount = d.manifest.pages.length;
         const next = await firstValueFrom(store.api.uploadImport(d, file));
-        // Each completed file is one Undo step, even when later files fail or are cancelled.
-        store.edits.remember();
-        store.draft.set(next);
-        store.rangeSourceId ||= next.sources[0]?.id || '';
         const incoming = next.sources.find(
           (source) => !d.sources.some((old) => old.id === source.id),
         );
-        if (
-          !this.replaceID &&
-          incoming &&
-          next.manifest.pages.length - oldCount < incoming.pageCount
-        )
-          pagesOmitted = true;
+        if (!incoming) throw Error('Uploaded source was not received.');
+        const addedCount = next.manifest.pages.length - oldCount;
+        const photo = incoming.mime.startsWith('image/');
+        const notice = photo ? photoLimitNotice(d, this.replaceID) : '';
+        // Only changes to the manifest should create an Undo step.
+        if (addedCount || (this.replaceID && !notice)) store.edits.remember();
+        store.draft.set(next);
+        store.rangeSourceId ||= next.sources[0]?.id || '';
+        if (notice) {
+          notices.add(notice);
+          continue;
+        }
+        if (!this.replaceID && addedCount < incoming.pageCount) {
+          notices.add(!oldCount && !photo ? pdfLimit(incoming.pageCount) : pageLimit);
+          if (!photo) store.rangeSourceId = incoming.id;
+          if (!addedCount) continue;
+        }
         if (this.replaceID) {
           const target = next.manifest.pages.findIndex((p) => p.id === this.replaceID);
-          if (!incoming || target < 0) throw Error('Replacement source was not received.');
+          if (target < 0) throw Error('Replacement source was not received.');
           next.manifest.pages = next.manifest.pages.filter((page) => page.sourceId !== incoming.id);
           next.manifest.pages[target] = { id: this.replaceID, sourceId: incoming.id, page: 0 };
           store.mark();
@@ -88,13 +133,12 @@ export class PrepareTransfer {
       }
       if (!stayOnSource) store.setStep('pages');
       store.preview.reconcileKeys();
-      if (pagesOmitted)
-        store.error.set(
-          `A draft holds at most ${MAX_PREPARED_PAGES} pages, so some uploaded pages were not added. Use Choose source pages to pick others.`,
-        );
+      if (notices.size) store.error.set([...notices].join(' '));
       await store.preview.render();
     } catch (e) {
-      store.error.set(errorMessage(e) + ' Pages already added remain in this draft.');
+      store.error.set(
+        [...notices, errorMessage(e) + ' Pages already added remain in this draft.'].join(' '),
+      );
     } finally {
       if (added.length) store.imslp.added.update((files) => [...files, ...added]);
       this.uploading = false;
