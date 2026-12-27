@@ -215,16 +215,18 @@ export class PrepareStore implements OnDestroy {
     this.busy.set(true);
     try {
       const d = this.draft();
+      const cancelEmpty = d && !d.finalized && !this.finishLater;
       if (d && !d.finalized) {
         if (this.imslp.query.trim() && this.imslp.query !== d.imslpQuery)
           this.setQuery(this.imslp.query);
         this.applyIMSLP();
         await this.persist();
-        if (!this.finishLater) await firstValueFrom(this.api.cancelImport(this.draft()!));
+        if (cancelEmpty) await firstValueFrom(this.api.cancelImport(this.draft()!));
       }
       if (nextDraft) await this.router.navigate(['/prepare', nextDraft], { replaceUrl: true });
       else if (details)
         await this.router.navigate(['/'], { queryParams: { details: 'new' }, replaceUrl: true });
+      else if (cancelEmpty) await this.router.navigate(['/'], { replaceUrl: true });
       else await this.router.navigate(['/']);
     } catch (e) {
       this.error.set(errorMessage(e));
@@ -247,7 +249,7 @@ export class PrepareStore implements OnDestroy {
       await this.pendingSave?.catch(() => {});
       await firstValueFrom(this.api.deleteImport(d.id));
       this.dirty = false;
-      await this.router.navigate(['/']);
+      await this.router.navigate(['/'], { replaceUrl: true });
     } catch (e) {
       this.error.set(errorMessage(e));
     } finally {

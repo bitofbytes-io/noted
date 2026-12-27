@@ -36,6 +36,11 @@
     Choose source pages
   </button>
 }
+@if (!d.manifest.pages.length && store.finishLater) {
+  <button class="btn-quiet danger" (click)="store.discard()" [disabled]="store.locked">
+    Discard
+  </button>
+}
 @if (others().length) {
   <h2>Not finished yet</h2>
   @for (other of others(); track other.id) {

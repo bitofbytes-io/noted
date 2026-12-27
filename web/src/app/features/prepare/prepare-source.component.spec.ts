@@ -47,6 +47,29 @@ describe('PrepareSourceComponent', () => {
     expect(root.querySelector('article.imslp')).toBeNull();
   });
 
+  it('asks before discarding a chosen IMSLP work without files', async () => {
+    const { fixture, store, api } = await createPrepareChild(PrepareSourceComponent, (s) => {
+      s.draft.update((d) => ({
+        ...d!,
+        metadata: { ...d!.metadata, sourceUrl: 'https://imslp.org/wiki/Prelude' },
+      }));
+      s.chooseSource('imslp');
+    });
+    const root = fixture.nativeElement as HTMLElement;
+    const confirm = vi
+      .spyOn(window, 'confirm')
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(true);
+    vi.spyOn(store.router, 'navigate').mockResolvedValue(true);
+    button(root, 'Discard')!.click();
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(api.deleteImport).not.toHaveBeenCalled();
+    button(root, 'Discard')!.click();
+    await fixture.whenStable();
+    expect(api.deleteImport).toHaveBeenCalledWith(store.draft()!.id);
+    confirm.mockRestore();
+  });
+
   it('locks its buttons while busy', async () => {
     const { fixture, store } = await createPrepareChild(PrepareSourceComponent);
     store.busy.set(true);

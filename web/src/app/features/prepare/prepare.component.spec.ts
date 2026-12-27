@@ -55,7 +55,7 @@ describe('PrepareComponent', () => {
     expect(api.deleteImport).not.toHaveBeenCalled();
     await store.close();
     expect(api.cancelImport).toHaveBeenCalledWith(store.draft());
-    expect(navigate).toHaveBeenCalledWith(['/']);
+    expect(navigate).toHaveBeenCalledWith(['/'], { replaceUrl: true });
   });
 
   it('finishes later with search text alone and resumes without a request to IMSLP', async () => {
@@ -393,7 +393,7 @@ describe('PrepareComponent', () => {
     await discard;
 
     expect(api.deleteImport).toHaveBeenCalledWith(draft.id);
-    expect(router.navigate).toHaveBeenCalledWith(['/']);
+    expect(router.navigate).toHaveBeenCalledWith(['/'], { replaceUrl: true });
     expect(store.error()).toBe('');
     expect(store.busy()).toBe(false);
   });

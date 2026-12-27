@@ -90,6 +90,29 @@ describe('Choosing the next screen', () => {
     expect(store.step()).toBe('pages');
     expect(store.error()).toContain('Only PDF, JPEG and PNG');
   });
+  it('reviews an incomplete PDF drop before naming it', async () => {
+    const { store, api } = await createPrepareChild(PrepareSourceComponent);
+    vi.spyOn(store.preview, 'render').mockResolvedValue();
+    vi.spyOn(store, 'renderThumbnails').mockResolvedValue();
+    Reflect.set(
+      api,
+      'uploadImport',
+      vi.fn(() => of(pdf(2))),
+    );
+    const files = [
+      new File(['x'], 'a.pdf', { type: 'application/pdf' }),
+      new File(['x'], 'notes.txt'),
+    ];
+    await store.transfer.drop({
+      preventDefault: vi.fn(),
+      dataTransfer: { files },
+    } as unknown as DragEvent);
+    expect(store.step()).toBe('pages');
+    expect(store.error()).toContain('Other files were skipped');
+    await store.backFromPages();
+    await store.continue();
+    expect(store.step()).toBe('pages');
+  });
   it('keeps partially uploaded files visible for review with a warning', async () => {
     const { store, api } = await createPrepareChild(PrepareSourceComponent);
     vi.spyOn(store.preview, 'render').mockResolvedValue();

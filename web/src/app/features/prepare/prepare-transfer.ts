@@ -70,14 +70,15 @@ export class PrepareTransfer {
         ['application/pdf', 'image/jpeg', 'image/png'].includes(f.type) ||
         (!f.type && /[.](pdf|jpe?g|png)$/i.test(f.name)),
     );
-    await this.uploadFiles(accepted);
-    if (accepted.length < files.length)
-      this.store.error.update((error) =>
-        (error + ' Only PDF, JPEG and PNG files can be added. Other files were skipped.').trim(),
-      );
+    const skipped =
+      accepted.length < files.length
+        ? 'Only PDF, JPEG and PNG files can be added. Other files were skipped.'
+        : '';
+    if (!accepted.length && skipped) this.store.error.set(skipped);
+    else await this.uploadFiles(accepted, false, skipped);
   }
 
-  async uploadFiles(files: File[], replace = false) {
+  async uploadFiles(files: File[], replace = false, skipped = '') {
     const store = this.store;
     if (store.busy() || !files.length) return;
     const fromSource = store.step() === 'source';
@@ -89,6 +90,7 @@ export class PrepareTransfer {
     this.syncCancellable();
     const uploadGeneration = ++this.uploadGeneration;
     const notices = new Set<string>();
+    if (skipped) notices.add(skipped);
     try {
       store.applyIMSLP();
       await store.persist();
