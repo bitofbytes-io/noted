@@ -26,6 +26,14 @@
     @if (error()) {
       <p class="notice" role="alert">{{ error() }}</p>
     }
+    @if (emptyAtLimit().length) {
+      <div class="notice">
+        <span>You’ve reached the limit of 20 open drafts.</span>
+        <button class="btn-quiet" [disabled]="clearingEmpty()" (click)="clearEmptyDrafts()">
+          Cancel empty drafts
+        </button>
+      </div>
+    }
     @if (store.browsing() && drafts().length) {
       <section class="unfinished" aria-labelledby="drafts-title">
         <h2 id="drafts-title">Not finished</h2>
