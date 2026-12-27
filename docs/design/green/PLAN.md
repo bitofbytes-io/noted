@@ -114,7 +114,7 @@ filled green and follows scrolling. Hide the strip when there is under 22px for 
   piece, or only favorites when that toggle is on.
 - When a piece matched through another name, show that name in place of the opus.
 - After the results, always offer **Look for "…" on IMSLP**. It starts a new draft on the
-  IMSLP choice with the search already typed in and running.
+  IMSLP choice with the search filled in. Wait for Enter or an edit before searching IMSLP.
 - Nothing found: "Nothing in your library matches.", then Similar matches, then the IMSLP line.
 - **Favorites** is a toggle and combines with search. Hide Not finished and Recent while either is on.
 - An empty library says "Your library is empty" and offers Add a piece.

@@ -16,6 +16,10 @@ export function composerNames(pieces: PieceSummary[]): Map<string, string> {
   for (const { composer } of pieces) {
     if (names.has(composer)) continue;
     const surname = composerSurname(composer);
+    if (!surname) {
+      names.set(composer, composer || 'Composer unknown');
+      continue;
+    }
     const key = fold(surname);
     const other = first.get(key);
     if (other !== undefined) {
@@ -23,7 +27,7 @@ export function composerNames(pieces: PieceSummary[]): Map<string, string> {
       names.set(composer, composer);
     } else {
       first.set(key, composer);
-      names.set(composer, surname || composer || 'Composer unknown');
+      names.set(composer, surname);
     }
   }
   return names;

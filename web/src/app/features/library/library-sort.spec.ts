@@ -24,6 +24,14 @@ describe('Composer grouping', () => {
     await type('13');
     expect(headings()).toEqual(['J. S. Bach']);
   });
+  it('keeps an unknown composer heading alongside a saved name without a surname', async () => {
+    const { root } = await libraryFixture({
+      rows: [rows[3], testPiece({ id: 'aside', title: 'Air', composer: '(unknown)' })],
+    });
+    const headings = [...root.querySelectorAll('.group h2')].map((h) => h.textContent?.trim());
+    expect(headings).toEqual(['Composer unknown', '(unknown)']);
+  });
+
   it('only shows previously opened PDFs in Recent while browsing all pieces', async () => {
     const { root, type, toggleFavorites } = await libraryFixture({ rows });
     const tiles = () =>

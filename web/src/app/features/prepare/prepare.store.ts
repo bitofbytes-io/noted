@@ -114,11 +114,12 @@ export class PrepareStore implements OnDestroy {
         await this.router.navigate(['/reader', d.pieceId]);
         return;
       }
+      const firstLoad = !this.draft();
       this.draft.set(d);
       this.edits.resetForDraft();
       this.sourceMode.set(this.route.snapshot.queryParamMap.get('source') || 'all');
-      if (this.sourceMode() === 'imslp') {
-        // Prefill only. The user submits or edits before we contact IMSLP.
+      if (firstLoad && this.sourceMode() === 'imslp') {
+        // Reloading a draft retains the current query alongside its results.
         this.imslp.query = this.route.snapshot.queryParamMap.get('q') ?? '';
       }
       this.rangeSourceId = d.sources[0]?.id || '';

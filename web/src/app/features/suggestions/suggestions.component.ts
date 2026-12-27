@@ -65,6 +65,7 @@ import { isKeyTerm, searchTerms } from '../../core/search';
       min-height: 72px;
       padding: 16px 0;
       border: 0;
+      border-inline-start: 3px solid transparent;
       border-bottom: 1px solid var(--line);
       background: transparent;
       text-align: left;
@@ -72,7 +73,7 @@ import { isKeyTerm, searchTerms } from '../../core/search';
     }
     .suggestion:focus-visible {
       background: var(--green-soft);
-      border-inline-start: 3px solid var(--green);
+      border-inline-start-color: var(--green);
     }
     @media (hover: hover) {
       .suggestion:hover {
