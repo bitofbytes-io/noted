@@ -71,12 +71,12 @@ import { isKeyTerm, searchTerms } from '../../core/search';
       overflow-wrap: anywhere;
     }
     .suggestion:focus-visible {
-      background: var(--subtle);
-      box-shadow: inset 3px 0 var(--red);
+      background: var(--green-soft);
+      border-inline-start: 3px solid var(--green);
     }
     @media (hover: hover) {
       .suggestion:hover {
-        background: var(--subtle);
+        background: var(--green-soft);
       }
     }
     strong {
@@ -97,7 +97,7 @@ import { isKeyTerm, searchTerms } from '../../core/search';
 export class SuggestionsComponent implements OnChanges, OnDestroy {
   private readonly api = inject(ApiService);
   @Input() query = '';
-  @Input() filter: LibraryFilter = 'current';
+  @Input() filter: LibraryFilter = 'all';
   @Input() owner = '';
   @Input() enabled = false;
   @Input() exact: PieceSummary[] = [];

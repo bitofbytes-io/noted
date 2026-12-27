@@ -1,9 +1,8 @@
-import { LibraryStore } from './library.store';
 import { describe, expect, it } from 'vitest';
 import { Piece } from '../../core/models';
 import { libraryFixture, testPiece } from './library-testing';
 
-describe('Recital grouping', () => {
+describe('Composer grouping', () => {
   const rows = ['13', '4', '7', '2'].map((id, index) =>
     testPiece({
       id,
@@ -14,7 +13,7 @@ describe('Recital grouping', () => {
     }),
   );
   it('keeps exact composer spellings and orders numbered titles numerically', async () => {
-    const { titles, root, choose, api } = await libraryFixture({
+    const { titles, root, type } = await libraryFixture({
       rows,
       params: { show: 'playing', sort: 'fresh' },
     });
@@ -22,25 +21,39 @@ describe('Recital grouping', () => {
       [...root.querySelectorAll('.group h2')].map((h) => h.textContent?.trim());
     expect(headings()).toEqual(['Bach', 'J. S. Bach', 'Composer unknown']);
     expect(titles()).toEqual(['7', '4', '13', '2'].map((n) => 'Invention No. ' + n));
-    await choose('sort', 'Titles');
-    expect(headings()).toEqual(['I']);
-    expect(api.savePreferences).toHaveBeenCalledWith({ librarySort: 'title' });
-    expect(titles()[0]).toBe('Invention No. 2');
+    await type('13');
+    expect(headings()).toEqual(['J. S. Bach']);
   });
-  it('only offers previously opened scores in recents outside search, filters and Last played', async () => {
-    const { root, type, choose, titles } = await libraryFixture({ rows });
+  it('only shows previously opened PDFs in Recent while browsing all pieces', async () => {
+    const { root, type, toggleFavorites } = await libraryFixture({ rows });
     const tiles = () =>
       [...root.querySelectorAll<HTMLElement>('.tile')].map((t) => t.dataset['tile']);
     expect(tiles()).toEqual(['4', '13']);
     await type('Bach');
     expect(tiles()).toEqual([]);
     await type('');
-    await choose('filter', 'Learning');
+    await toggleFavorites();
     expect(tiles()).toEqual([]);
-    await choose('filter', 'All');
-    await choose('sort', 'Last played');
-    expect(tiles()).toEqual([]);
-    expect(titles().at(-1)).toBe('Invention No. 7');
+    await toggleFavorites();
+    expect(tiles()).toEqual(['4', '13']);
+  });
+
+  it('limits Recent to three PDFs in reader save order', async () => {
+    const { root } = await libraryFixture({
+      rows: [1, 3, 4, 2].map((i) =>
+        testPiece({
+          id: String(i),
+          title: 'Piece ' + i,
+          pdf: rows[0].pdf,
+          lastPlayedAt: new Date(2026, 1, i).toISOString(),
+        }),
+      ),
+    });
+    expect([...root.querySelectorAll<HTMLElement>('.tile')].map((t) => t.dataset['tile'])).toEqual([
+      '4',
+      '3',
+      '2',
+    ]);
   });
 
   it('groups search by strongest match and keeps keyboard navigation in display order', async () => {
@@ -66,15 +79,4 @@ describe('Recital grouping', () => {
     press(document.activeElement!, 'ArrowDown');
     expect(document.activeElement?.closest('article')?.dataset['row']).toBe('c');
   });
-});
-
-it('leaves a future local date off the weekly poster', async () => {
-  const { root, fixture, render } = await libraryFixture();
-  const store = fixture.debugElement.injector.get(LibraryStore);
-  const tomorrow = new Date((store.today() + 1) * 86400000).toISOString().slice(0, 10);
-  store.allPieces.set([
-    { ...testPiece({ id: 'x', title: 'Travel' }), practiceDays: [tomorrow], practiceCount: 1 },
-  ]);
-  await render();
-  expect(root.querySelector('aside .week')?.textContent).toContain('Practice today');
 });

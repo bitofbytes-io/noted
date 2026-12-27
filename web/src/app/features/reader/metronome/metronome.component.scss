@@ -51,8 +51,10 @@ button svg {
   height: 20px;
 }
 
-button:hover:not(:disabled) {
-  background: rgb(255 255 255 / 10%);
+@media (hover: hover) {
+  button:hover:not(:disabled) {
+    background: rgb(255 255 255 / 10%);
+  }
 }
 
 button:disabled {
@@ -68,8 +70,10 @@ button:disabled {
   background: var(--green);
 }
 
-.start-button:hover:not(:disabled) {
-  background: var(--green-dark);
+@media (hover: hover) {
+  .start-button:hover:not(:disabled) {
+    background: var(--green-dark);
+  }
 }
 
 .tempo-readout {
@@ -87,7 +91,6 @@ button:disabled {
 .tempo-readout span {
   color: rgb(255 255 255 / 65%);
   font-size: 10px;
-  letter-spacing: 0.08em;
 }
 
 .tempo-slider {

@@ -17,7 +17,7 @@ describe('LibraryComponent', () => {
       '1 piece matching “left hand”',
     );
     expect(await type('waltz')).toEqual([]);
-    expect(root.querySelector('.empty-state h2')?.textContent).toBe('No matching pieces');
+    expect(root.querySelector('.none')?.textContent).toBe('Nothing in your library matches.');
   });
 
   it('adds or replaces a PDF only through Prepare, and explains the page limit', async () => {
@@ -135,13 +135,13 @@ describe('LibraryComponent', () => {
     const { root, type } = await libraryFixture({
       rows: [testPiece({ id: 'shelved', title: 'Shelved', status: 'shelved' })],
     });
-    const heading = () => root.querySelector('.empty-state h2')?.textContent;
+    const heading = () => root.querySelector('.none')?.textContent;
     expect(heading()).toBeUndefined();
     expect(await type(' % ')).toEqual(['Shelved']);
     expect(root.querySelector('.results p')?.textContent).not.toContain('matching');
     expect(heading()).toBeUndefined();
 
     await type('Dvořák');
-    expect(heading()).toBe('No matching pieces');
+    expect(heading()).toBe('Nothing in your library matches.');
   });
 });

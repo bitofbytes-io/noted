@@ -1,7 +1,6 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { SessionExpiryEvents } from './session-expiry.interceptor';
-import { Observable, defer, catchError, map, of, throwError } from 'rxjs';
+import { Observable, catchError, map, of, throwError } from 'rxjs';
 import {
   LibraryFilter,
   ComposerEntry,
@@ -10,7 +9,6 @@ import {
   Piece,
   PieceInput,
   PieceSummary,
-  Preferences,
   ReaderState,
   Session,
   ImportDraft,
@@ -22,7 +20,6 @@ import {
 
 @Injectable({ providedIn: 'root' })
 export class ApiService {
-  private readonly expiry = inject(SessionExpiryEvents);
   private readonly http = inject(HttpClient);
 
   /** The per-user limit answers 429; callers see it as the `throttled` status. */
@@ -38,26 +35,6 @@ export class ApiService {
             : throwError(() => error),
         ),
       );
-  }
-
-  recordPractice(id: string, date: string): Observable<boolean> {
-    // The normal client uses XHR for uploads. Fetch keeps this small write alive on tab close.
-    return defer(async () => {
-      const response = await fetch(`/api/pieces/${id}/practices/${date}`, {
-        method: 'PUT',
-        credentials: 'same-origin',
-        mode: 'same-origin',
-        keepalive: true,
-        signal: AbortSignal.timeout(5000),
-      });
-      if (response.status === 401) this.expiry.notify();
-      if (response.status !== 201 && response.status !== 200)
-        throw new HttpErrorResponse({ status: response.status });
-      return response.status === 201;
-    });
-  }
-  undoPractice(id: string, date: string): Observable<void> {
-    return this.http.delete<void>(`/api/pieces/${id}/practices/${date}`);
   }
 
   imports(): Observable<ImportDraft[]> {
@@ -94,9 +71,8 @@ export class ApiService {
   }
 
   suggestPieces(query: string, filter: LibraryFilter): Observable<PieceSummary[]> {
-    let params = new HttpParams().set('q', query);
-    if (filter === 'favorites') params = params.set('favorite', 'true').set('status', 'all');
-    else if (filter !== 'current') params = params.set('status', filter);
+    let params = new HttpParams().set('q', query).set('status', 'all');
+    if (filter === 'favorites') params = params.set('favorite', 'true');
     return this.http.get<PieceSummary[]>('/api/library/suggestions', { params });
   }
 
@@ -141,15 +117,6 @@ export class ApiService {
     return this.http
       .get<{ piece: Piece | null }>('/api/pieces/continue')
       .pipe(map((response) => response.piece));
-  }
-
-  preferences(): Observable<Preferences> {
-    return this.http.get<Preferences>('/api/account/preferences');
-  }
-
-  /** Saves only the preferences given; the server keeps the rest. */
-  savePreferences(preferences: Partial<Preferences>): Observable<Preferences> {
-    return this.http.put<Preferences>('/api/account/preferences', preferences);
   }
 
   piece(id: string): Observable<Piece> {

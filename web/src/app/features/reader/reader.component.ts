@@ -31,7 +31,7 @@ import {
 } from '@lucide/angular';
 import { combineLatest, firstValueFrom } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { PracticeService } from '../../core/practice.service';
+import { ReaderSaveEvents } from '../../core/reader-save-events';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { rememberedLibraryParams } from '../../core/library-address';
 import { Piece, ReaderMode, ReaderState } from '../../core/models';
@@ -77,8 +77,7 @@ export class ReaderComponent implements AfterViewInit, OnDestroy {
   @ViewChild('metronome', { read: ElementRef }) private metronome?: ElementRef<HTMLElement>;
   @ViewChildren('scoreCanvas') private canvases!: QueryList<ElementRef<HTMLCanvasElement>>;
   @ViewChildren('scrollPage') private scrollPages!: QueryList<ElementRef<HTMLElement>>;
-  private readonly practice = inject(PracticeService);
-  private leavePractice?: () => void;
+  private readonly saves = inject(ReaderSaveEvents);
   private readonly api = inject(ApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -122,10 +121,6 @@ export class ReaderComponent implements AfterViewInit, OnDestroy {
     halfShown: () => this.layout.halfShown(),
     setHalfShift: (shift) => this.layout.halfShift.set(shift),
     requestRender: () => this.scheduleRender(),
-    scoreShown: () => {
-      if (!this.destroyed && !this.error() && !this.loading())
-        this.leavePractice ??= this.practice.opened(this.pieceId);
-    },
   });
   private readonly autoScroll = new AutoScroll({
     running: () => this.mode() === 'scroll' && !this.paused() && !this.destroyed,
@@ -138,7 +133,7 @@ export class ReaderComponent implements AfterViewInit, OnDestroy {
   });
   private readonly readerState = new ReaderStateSaver(this.api, {
     capture: () => this.captureReaderState(),
-    onSaved: (state) => this.practice.readerSaved.next(state),
+    onSaved: (state) => this.saves.readerSaved.next(state),
     onConflict: (state) => {
       if (this.loadedPDFChecksum !== state.pdfChecksumSha256) return false;
       this.paused.set(true);
@@ -172,7 +167,6 @@ export class ReaderComponent implements AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.destroyed = true;
-    this.leavePractice?.();
     this.renderer.reset();
     this.wakeLock.stop();
     this.readerState.saveNow();

@@ -117,6 +117,10 @@ export class PrepareStore implements OnDestroy {
       this.draft.set(d);
       this.edits.resetForDraft();
       this.sourceMode.set(this.route.snapshot.queryParamMap.get('source') || 'all');
+      if (this.sourceMode() === 'imslp') {
+        // Prefill only. The user submits or edits before we contact IMSLP.
+        this.imslp.query = this.route.snapshot.queryParamMap.get('q') ?? '';
+      }
       this.rangeSourceId = d.sources[0]?.id || '';
       this.imslp.link = isIMSLPWorkLink(d.metadata.sourceUrl) ? d.metadata.sourceUrl : '';
       this.preview.reconcileKeys();

@@ -1,10 +1,5 @@
 :host {
-  // Keep the score surround and reader controls independent of the library theme.
-  --green: #134849;
-  --green-dark: #163b2d;
-  --focus-ring: rgba(30, 77, 59, 0.25);
-  --ink: #182e2d;
-  --ink-muted: #6e6759;
+  --focus-ring: white;
   font:
     15px/1.6 'Inter Variable',
     Inter,
@@ -69,20 +64,20 @@
 }
 
 .reader-title strong {
-  font-size: 14px;
+  font-size: 17px;
   font-weight: 600;
 }
 
 .reader-title span {
   color: rgb(255 255 255 / 65%);
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .page-counter {
   min-width: 58px;
   text-align: right;
   color: rgb(255 255 255 / 75%);
-  font-size: 12px;
+  font-size: 15px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -249,8 +244,10 @@
   animation: controls-bubble-in 150ms ease;
 }
 
-.reader-controls-bubble:hover {
-  background: var(--green);
+@media (hover: hover) {
+  .reader-controls-bubble:hover {
+    background: var(--green);
+  }
 }
 
 .reader-controls-bubble svg {
@@ -286,14 +283,18 @@
   height: 22px;
 }
 
-.icon-button:hover:not(:disabled),
-.play-button:hover:not(:disabled) {
-  color: white;
-  background: rgb(255 255 255 / 10%);
+@media (hover: hover) {
+  .icon-button:hover:not(:disabled),
+  .play-button:hover:not(:disabled) {
+    color: white;
+    background: rgb(255 255 255 / 10%);
+  }
 }
 
-.play-button:hover:not(:disabled) {
-  background: var(--green-dark);
+@media (hover: hover) {
+  .play-button:hover:not(:disabled) {
+    background: var(--green-dark);
+  }
 }
 
 .icon-button:disabled {
@@ -331,8 +332,10 @@
   font-weight: 500;
 }
 
-.layout-toggle:hover {
-  background: rgb(255 255 255 / 10%);
+@media (hover: hover) {
+  .layout-toggle:hover {
+    background: rgb(255 255 255 / 10%);
+  }
 }
 
 .compact-page,

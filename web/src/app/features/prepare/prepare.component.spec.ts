@@ -395,3 +395,23 @@ describe('PrepareComponent', () => {
     expect(store.step()).toBe('pages');
   });
 });
+
+it('prefills the IMSLP panel from a library search without contacting IMSLP until Enter', async () => {
+  const { fixture, store, api, openWindow } = await createPrepareFixture({
+    source: 'imslp',
+    q: 'Clair de lune',
+  });
+  try {
+    await store.ready;
+    expect(store.sourceMode()).toBe('imslp');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const input = fixture.nativeElement.querySelector('[name="imslpQuery"]') as HTMLInputElement;
+    expect(input.value).toBe('Clair de lune');
+    expect(api.searchIMSLP).not.toHaveBeenCalled();
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(api.searchIMSLP).toHaveBeenCalledWith('Clair de lune');
+  } finally {
+    openWindow.mockRestore();
+  }
+});
