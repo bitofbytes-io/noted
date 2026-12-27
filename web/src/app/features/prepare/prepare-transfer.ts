@@ -156,17 +156,12 @@ export class PrepareTransfer {
       }
       if (this.skipRemainingUploads)
         notices.add('Remaining uploads cancelled. Check the pages before continuing.');
-      if (fromSource) store.advanceFromSource(!!notices.size);
-      store.preview.reconcileKeys();
-      await store.preview.render();
+      await this.reviewUploads(fromSource, !!notices.size);
       if (notices.size) store.error.update((error) => [...notices, error].join(' ').trim());
     } catch (e) {
       notices.add(errorMessage(e) + ' Pages already added remain in this draft.');
-      if (fromSource && store.draft()!.sources.length > initialSources) {
-        store.advanceFromSource(true);
-        store.preview.reconcileKeys();
-        await store.preview.render();
-      }
+      if (store.draft()!.sources.length > initialSources)
+        await this.reviewUploads(fromSource, true);
       store.error.set([...notices].join(' '));
     } finally {
       this.uploading = false;
@@ -175,6 +170,17 @@ export class PrepareTransfer {
       store.busy.set(false);
       store.progress.set('');
     }
+  }
+
+  private async reviewUploads(fromSource: boolean, omitted: boolean) {
+    const store = this.store;
+    if (store.destroyed) return;
+    if (fromSource) store.advanceFromSource(omitted);
+    // Refresh the rail now and after layout even if we were already on Pages.
+    // Replacement keeps the page ID but changes its source.
+    else store.setStep('pages');
+    store.preview.reconcileKeys();
+    await store.preview.render();
   }
 
   /** Builds the final PDF in the worker, saves it as a piece, and follows the requested save action. */

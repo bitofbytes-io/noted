@@ -73,6 +73,7 @@ describe('Choosing the next screen', () => {
     expect(store.step()).toBe('pages');
     expect(store.draft()?.pieceId).toBe('piece');
     expect(store.page?.sourceId).toBe('replacement');
+    expect(store.renderThumbnails).toHaveBeenCalled();
     expect(store.error()).toContain('only page 1 of 3');
   });
   it('accepts photos dropped alongside rejected files and explains what was skipped', async () => {
