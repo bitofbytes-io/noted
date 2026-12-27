@@ -45,7 +45,7 @@ summary {
   }
   a {
     padding: 10px 0;
-    color: var(--red-text);
+    color: var(--green);
   }
 }
 small,
@@ -86,7 +86,7 @@ fieldset {
   margin: 24px 0;
 }
 legend {
-  font-weight: 800;
+  font-weight: 600;
 }
 .spelling {
   display: flex;
@@ -97,7 +97,7 @@ legend {
   input {
     width: 22px;
     height: 22px;
-    accent-color: var(--red-text);
+    accent-color: var(--green);
     flex-shrink: 0;
   }
 }

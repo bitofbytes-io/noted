@@ -61,7 +61,7 @@ describe('LibraryComponent account dialog', () => {
       await render();
     };
     const open = async () => {
-      await click('Daniel', root.querySelector('.masthead')!);
+      await click(options.development ? 'Daniel Dev' : 'Daniel', root.querySelector('.masthead')!);
     };
     const text = () => dialog.textContent?.replace(/\s+/g, ' ') ?? '';
     return { fixture, api, root, dialog, render, button, click, open, text };

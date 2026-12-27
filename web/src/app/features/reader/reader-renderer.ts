@@ -14,7 +14,6 @@ export interface ReaderRenderHost {
   setHalfShift(shift: number): void;
   /** Asks for another render, for a request that changed while this one was running. */
   requestRender(): void;
-  scoreShown(): void;
 }
 
 interface PageBox {
@@ -134,7 +133,6 @@ export class ReaderRenderer {
           if (!context) throw new Error('Canvas rendering is unavailable.');
           context.drawImage(renderCanvas, 0, 0);
         });
-        host.scoreShown();
         host.setHalfShift(host.halfShown() ? halfTurnShift(renderCanvases) : 0);
         this.renderedPage = {
           pageNumber: pageNumbers[0],
@@ -189,7 +187,6 @@ export class ReaderRenderer {
       }
       const width = Math.round(page.nativeElement.clientWidth);
       if (this.renderedWidths.get(pageNumber) === width) {
-        if (rect.bottom > stageRect.top && rect.top < stageRect.bottom) host.scoreShown();
         return;
       }
       const generation = this.generation;
@@ -234,11 +231,6 @@ export class ReaderRenderer {
             retained
           ) {
             this.renderedWidths.set(pageNumber, width);
-            if (
-              currentRect.bottom > currentStageRect.top &&
-              currentRect.top < currentStageRect.bottom
-            )
-              host.scoreShown();
           } else {
             const newerRequestOwnsCanvas =
               canvasIsCurrent && activeRequest !== undefined && activeRequest !== request;

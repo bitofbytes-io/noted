@@ -10,7 +10,7 @@ import {
 import { of } from 'rxjs';
 import { Mocked, vi } from 'vitest';
 import { ApiService } from '../../core/api.service';
-import { Piece, Preferences, Session } from '../../core/models';
+import { Piece, Session } from '../../core/models';
 import { LibraryComponent } from './library.component';
 import { summaryOf } from './library.utils';
 import type { TestPiece } from './piece-testing';
@@ -19,13 +19,11 @@ export { type TestPiece, testPiece } from './piece-testing';
 
 export async function libraryFixture({
   rows = [],
-  preferences = {},
   params = {},
   session = { authenticated: true, authMode: 'development', development: true },
   api: overrides,
 }: {
   rows?: TestPiece[];
-  preferences?: Partial<Preferences>;
   params?: Record<string, string>;
   session?: Session;
   api?: Partial<Mocked<ApiService>>;
@@ -33,8 +31,6 @@ export async function libraryFixture({
   const find = (id: string) => rows.find((piece) => piece.id === id)!;
   const api = {
     imports: vi.fn(() => of([])),
-    preferences: vi.fn(() => of({ libraryFilter: 'all', librarySort: 'composer', ...preferences })),
-    savePreferences: vi.fn((change: Partial<Preferences>) => of(change)),
     pieceSummaries: vi.fn(() => of(rows.map(summaryOf))),
     continuePiece: vi.fn(() => of(null)),
     piece: vi.fn((id: string) => of(find(id))),
@@ -76,19 +72,13 @@ export async function libraryFixture({
     await render();
     return titles();
   };
-  const choose = async (menu: 'filter' | 'sort', label: string) => {
-    const options = [...root.querySelectorAll<HTMLButtonElement>('.' + menu + 's button')];
-    options.find((button) => button.firstChild?.textContent?.trim() === label)!.click();
-    await render();
-  };
-  const action = async (label: string) => {
-    const buttons = [...root.querySelectorAll<HTMLButtonElement>('.actions button')];
-    buttons.find((button) => button.textContent?.trim().startsWith(label))!.click();
+  const toggleFavorites = async () => {
+    root.querySelector<HTMLButtonElement>('.favorites')!.click();
     await render();
   };
   const details = async () => {
-    root.querySelector<HTMLButtonElement>('.more')!.click();
+    root.querySelector<HTMLButtonElement>('.edit')!.click();
     await render();
   };
-  return { fixture, api, navigate, root, render, input, type, titles, choose, action, details };
+  return { fixture, api, navigate, root, render, input, type, titles, toggleFavorites, details };
 }

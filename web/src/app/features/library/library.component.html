@@ -1,107 +1,74 @@
 <header class="masthead">
+  <span class="wordmark">Noted</span>
+  <h1>Library</h1>
   <app-library-toolbar (opened)="openPiece($event)" />
-  <button class="add" (click)="beginImport()"><svg lucidePlus></svg>Add</button>
-  @if (session()?.user; as user) {
-    <button
-      class="account-button"
-      [attr.aria-label]="user.displayName"
-      aria-haspopup="dialog"
-      [title]="user.email"
-      (click)="openAccount()"
-    >
-      <svg lucideUser></svg><span class="sr-only">{{ user.displayName }}</span>
-      @if (session()?.development) {
-        <small class="dev-chip">Dev</small>
-      }
-    </button>
-  }
-  <nav aria-label="Library views">
-    <div class="sorts">
-      @for (option of sorts; track option.value) {
-        <button
-          [attr.aria-pressed]="!searching() && sort() === option.value"
-          (click)="chooseSort(option.value)"
-        >
-          {{ option.label }}
-        </button>
-      }
-    </div>
-    <div class="filters">
-      @for (tab of tabs; track tab.value) {
-        <button
-          [attr.aria-pressed]="filter() === tab.value"
-          (click)="store.chooseFilter(tab.value)"
-        >
-          {{ tab.label }} <small>{{ store.counts()[tab.value] }}</small>
-        </button>
-      }
-    </div>
-  </nav>
-</header>
-<main class="library" #scroller>
-  @if (error()) {
-    <p class="notice" role="alert">{{ error() }}</p>
-  }
-  @if (!loading() && recents().length) {
-    <section aria-labelledby="recents-title">
-      <h2 id="recents-title">Pick up where you left off</h2>
-      <div class="recents" [style.--tiles]="recentLimit()">
-        @for (piece of recents(); track piece.id) {
-          @let state = store.stats().get(piece.id);
-          <button
-            class="tile"
-            [class.ready]="state?.ready"
-            (click)="openPiece(piece)"
-            [attr.data-tile]="piece.id"
-            [attr.aria-label]="
-              'Play ' + piece.title + ', ' + piece.composer + ', ' + (state?.text || '')
-            "
-          >
-            <canvas [painting]="piece.id" [count]="piece.practiceCount ?? 0"></canvas>
-            <span
-              ><app-rings [value]="state?.rings ?? 0" /><span
-                ><strong>{{ piece.title }}</strong> <small>{{ recentCaption(piece) }}</small></span
-              ></span
-            >
-          </button>
+  <div class="actions">
+    @if (session()?.user; as user) {
+      <button
+        class="account-button"
+        aria-haspopup="dialog"
+        [title]="user.email"
+        (click)="openAccount()"
+      >
+        <span>{{ user.displayName }}</span>
+        @if (session()?.development) {
+          <small class="dev-chip">{{ ' Dev' }}</small>
         }
-      </div>
-    </section>
-  }
-  @if (drafts().length) {
-    <section class="drafts" aria-label="Unfinished drafts">
-      @for (d of drafts(); track d.id) {
-        <article>
-          <svg lucideFileText></svg>
-          <div>
-            <strong>{{ d.metadata.title || 'Untitled score' }}</strong><small
-              >Draft, {{ d.manifest.pages.length }}
-              {{ d.manifest.pages.length === 1 ? 'page' : 'pages' }} prepared</small
-            >
-          </div>
-          <button class="btn-secondary" (click)="resumeImport(d.id)">Resume</button>
-        </article>
-      }
-    </section>
-  }
-  <app-poster #poster (opened)="openPiece($event)" />
-  <section class="results" [attr.aria-busy]="loading()">
-    <p class="sr-only" aria-live="polite">
-      {{ visible().length }} {{ visible().length === 1 ? 'piece' : 'pieces' }}
-      @if (searching()) {
-        matching “{{ query() }}”
-      }
-    </p>
-    @if (loading()) {
-      <p>Opening the binder…</p>
-    } @else {
-      <div class="groups" [style.--columns]="columns()">
+      </button>
+    }
+    <button class="btn-primary add" (click)="beginImport()">
+      <svg appLibraryIcon="add"></svg>Add piece
+    </button>
+  </div>
+</header>
+<div class="body">
+  <main class="library" #scroller (scroll)="onScroll()">
+    @if (error()) {
+      <p class="notice" role="alert">{{ error() }}</p>
+    }
+    @if (store.browsing() && drafts().length) {
+      <section class="unfinished" aria-labelledby="drafts-title">
+        <h2 id="drafts-title">Not finished</h2>
+        <div class="pieces">
+          @for (d of drafts(); track d.id) {
+            @let count = d.manifest.pages.length;
+            <button class="draft" (click)="resumeImport(d.id)">
+              <span class="draft-copy">
+                <strong>{{ d.metadata.title || 'Untitled score' }}</strong>
+                <small>{{
+                  count ? count + (count === 1 ? ' page' : ' pages') : 'No pages yet'
+                }}</small>
+              </span>
+              <span class="finish">Finish it</span>
+            </button>
+          }
+        </div>
+      </section>
+    }
+    @if (store.recents().length) {
+      <section class="recent" aria-labelledby="recents-title">
+        <h2 id="recents-title">Recent</h2>
+        <div class="recents">
+          @for (piece of store.recents(); track piece.id) {
+            <button class="tile" (click)="openPiece(piece)" [attr.data-tile]="piece.id">
+              {{ piece.title }}<small>{{ store.names().get(piece.composer) }}</small>
+            </button>
+          }
+        </div>
+      </section>
+    }
+    <section class="results" [attr.aria-busy]="loading()">
+      <p class="sr-only" aria-live="polite">
+        {{ visible().length }} {{ visible().length === 1 ? 'piece' : 'pieces' }}
+        @if (searching()) {
+          matching “{{ query() }}”
+        }
+      </p>
+      @if (loading()) {
+        <p>Opening the binder…</p>
+      } @else {
         @for (group of store.groups(); track group.key) {
-          <section
-            class="group"
-            [attr.data-letter]="group.letter"
-            [style.--span]="span(group.pieces.length)"
-          >
+          <section class="group" [attr.data-letter]="group.letter">
             <h2>
               @for (part of group.heading | matchParts: query(); track $index) {
                 @if (part.mark) {
@@ -115,54 +82,63 @@
               @for (piece of group.pieces; track piece.id) {
                 <app-library-list-item
                   [piece]="piece"
-                  [top]="searching() && piece.id === visible()[0]?.id"
                   (opened)="openPiece($event)"
-                  (details)="sheet.open($event)"
+                  (details)="openEdit($event)"
                 />
               }
             </div>
           </section>
         } @empty {
-          <div class="empty-state">
-            @if (searching() || filter() !== 'all') {
-              <h2>No matching pieces</h2>
-              <p>Try another search or choose another filter.</p>
-            } @else if (!error()) {
+          @if (searching()) {
+            <p class="none">Nothing in your library matches.</p>
+          } @else if (filter() === 'favorites') {
+            <p class="none">No favorites yet.</p>
+          } @else if (!error()) {
+            <div class="empty-state">
               <h2>Your library is empty</h2>
-              <button class="add" (click)="beginImport()">Add a piece</button>
-            }
-          </div>
+              <button class="btn-quiet accent" (click)="beginImport()">Add a piece</button>
+            </div>
+          }
         }
-      </div>
-    }
-    <app-search-suggestions
-      [query]="query()"
-      [filter]="filter()"
-      [owner]="session()?.user?.id || ''"
-      [enabled]="!loading() && !signingOut() && !!session()?.authenticated"
-      [exact]="visible()"
-      (openPiece)="openPiece($event)"
-    />
-  </section>
-</main>
-@if (letters().length) {
-  <nav
-    class="index"
-    aria-label="Jump to letter"
-    (pointerdown)="drag($event)"
-    (pointermove)="drag($event)"
-  >
-    @for (letter of letters(); track letter) {
-      <button (click)="jump(letter)">{{ letter }}</button>
-    }
-  </nav>
-}
-<app-practice-reward [poster]="poster" />
-<app-recital-details #sheet (edit)="openEdit($event)" />
-<dialog #editor class="editor" (cancel)="closeEditor()">
+      }
+      <app-search-suggestions
+        [query]="query()"
+        [filter]="filter()"
+        [owner]="session()?.user?.id || ''"
+        [enabled]="!loading() && !signingOut() && !!session()?.authenticated"
+        [exact]="visible()"
+        (openPiece)="openPiece($event)"
+      />
+      @if (searching() && !loading()) {
+        <button class="imslp" (click)="beginImport(undefined, query().trim())">
+          <svg appLibraryIcon="globe"></svg>
+          <span>Look for “{{ query().trim() }}” on IMSLP</span>
+        </button>
+      }
+    </section>
+  </main>
+  @if (letters().length) {
+    <nav
+      class="index"
+      aria-label="Jump to letter"
+      (pointerdown)="drag($event)"
+      (pointermove)="drag($event)"
+    >
+      @for (letter of letters(); track letter) {
+        <button
+          [attr.aria-current]="currentLetter() === letter ? 'true' : null"
+          (click)="jump(letter, $event)"
+        >
+          <span>{{ letter }}</span>
+        </button>
+      }
+    </nav>
+  }
+</div>
+<dialog #editor aria-labelledby="editor-title" class="editor" (cancel)="closeEditor()">
   <form (ngSubmit)="save()">
     <header class="editor-head">
-      <h2>{{ editing ? editing.title : 'Add a piece' }}</h2>
+      <h2 id="editor-title">{{ editing ? editing.title : 'Add a piece' }}</h2>
       <button
         class="icon-button"
         type="button"
@@ -220,47 +196,45 @@
         [(ngModel)]="form.sourceUrl"
       />
     </label>
-    <label class="field">
-      <span>Listening URL</span>
-      <input
-        name="listeningUrl"
-        type="url"
-        maxlength="2000"
-        placeholder="https://www.youtube.com/…"
-        [(ngModel)]="form.listeningUrl"
-        (blur)="form.listeningUrl = form.listeningUrl.trim()"
-        [attr.aria-invalid]="listeningUrlValidationError() ? 'true' : null"
-        [attr.aria-describedby]="
-          listeningUrlValidationError()
-            ? 'listening-url-help listening-url-error'
-            : 'listening-url-help'
-        "
-      />
-      <small id="listening-url-help" class="field-help">
-        A recording, such as YouTube. It opens in a new tab.
-      </small>
-      @if (listeningUrlValidationError(); as validationError) {
-        <small id="listening-url-error" class="field-error">{{ validationError }}</small>
-      }
-    </label>
+    <div class="listening">
+      <div class="listening-label">
+        <label for="listening-url">Listening URL</label>
+        @if (savedListeningUrl(); as url) {
+          <a [href]="url" target="_blank" rel="noopener noreferrer">Listen</a>
+        }
+      </div>
+      <div class="field">
+        <input
+          id="listening-url"
+          name="listeningUrl"
+          type="url"
+          maxlength="2000"
+          placeholder="https://www.youtube.com/…"
+          [(ngModel)]="form.listeningUrl"
+          (blur)="form.listeningUrl = form.listeningUrl.trim()"
+          [attr.aria-invalid]="listeningUrlValidationError() ? 'true' : null"
+          [attr.aria-describedby]="
+            listeningUrlValidationError()
+              ? 'listening-url-help listening-url-error'
+              : 'listening-url-help'
+          "
+        />
+        <small id="listening-url-help" class="field-help">
+          A recording, such as YouTube. It opens in a new tab.
+        </small>
+        @if (listeningUrlValidationError(); as validationError) {
+          <small id="listening-url-error" class="field-error">{{ validationError }}</small>
+        }
+      </div>
+    </div>
     <label class="field">
       <span>Notes</span>
       <textarea name="notes" rows="3" maxlength="10000" [(ngModel)]="form.notes"></textarea>
     </label>
-    <div class="status-favorite">
-      <label class="field">
-        <span>Status</span>
-        <select name="status" [(ngModel)]="form.status">
-          @for (option of pieceStatuses; track option.value) {
-            <option [value]="option.value">{{ option.label }}</option>
-          }
-        </select>
-      </label>
-      <label class="check-field">
-        <input name="favorite" type="checkbox" [(ngModel)]="form.favorite" />
-        <span>Favorite</span>
-      </label>
-    </div>
+    <label class="check-field">
+      <input name="favorite" type="checkbox" [(ngModel)]="form.favorite" />
+      <span>Favorite</span>
+    </label>
 
     @if (editing) {
       <div class="pdf-actions">

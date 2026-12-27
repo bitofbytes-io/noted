@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ImportAsset, ImportDraft, MAX_PREPARED_PAGES, PageEdit } from '../../core/models';
 import { PrepareComponent } from './prepare.component';
 import { PrepareStore } from './prepare.store';
-import { PrepareApiMock, createPrepareFixture, draft, pdfSource } from './prepare-testing';
+import { PrepareApiMock, createPrepareFixture, draft, pdfSource, prelude } from './prepare-testing';
 import { routes } from '../../app.routes';
 import { canLeave } from '../../core/leave.guard';
 
@@ -394,4 +394,43 @@ describe('PrepareComponent', () => {
     await Promise.all([first, second]);
     expect(store.step()).toBe('pages');
   });
+});
+
+it('prefills the IMSLP panel from a library search without contacting IMSLP until Enter', async () => {
+  const { fixture, store, api, openWindow } = await createPrepareFixture({
+    source: 'imslp',
+    q: 'Clair de lune',
+  });
+  try {
+    await store.ready;
+    expect(store.sourceMode()).toBe('imslp');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const input = fixture.nativeElement.querySelector('[name="imslpQuery"]') as HTMLInputElement;
+    expect(input.value).toBe('Clair de lune');
+    expect(api.searchIMSLP).not.toHaveBeenCalled();
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(api.searchIMSLP).toHaveBeenCalledWith('Clair de lune');
+  } finally {
+    openWindow.mockRestore();
+  }
+});
+
+it('keeps the edited IMSLP query with its results when reloading a draft', async () => {
+  const { store, api, openWindow } = await createPrepareFixture({
+    source: 'imslp',
+    q: 'Clair de lune',
+  });
+  try {
+    await store.ready;
+    api.searchIMSLP.mockReturnValue(of({ status: 'ready', results: [prelude] }));
+    store.imslp.query = 'Prelude';
+    store.imslp.find(true);
+    await store.load();
+    expect(store.imslp.query).toBe('Prelude');
+    expect(store.imslp.results()).toEqual([prelude]);
+    expect(api.searchIMSLP).toHaveBeenCalledOnce();
+  } finally {
+    openWindow.mockRestore();
+  }
 });

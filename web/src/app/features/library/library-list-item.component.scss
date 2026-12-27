@@ -1,85 +1,73 @@
-:host {
-  display: block;
-  min-width: 0;
-}
 .piece-row {
   display: flex;
   align-items: center;
-}
-button {
-  border: 0;
-  background: none;
-  text-align: left;
-  padding: 0;
-  cursor: pointer;
+  gap: 4px;
 }
 .open-piece {
   flex: 1;
+  text-align: left;
+  min-width: 0;
+  min-height: 56px;
+  padding: 8px;
+  border: 0;
+  background: none;
+  cursor: pointer;
   display: flex;
-  align-items: center;
-  gap: 13px;
-  min-height: 62px;
-  min-width: 0;
-  padding: 5px 0;
-}
-.copy {
-  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  align-content: center;
+  column-gap: 16px;
   overflow-wrap: anywhere;
 }
 strong {
-  display: block;
-  font-size: 19px;
+  font-size: 20px;
   font-weight: 600;
-  line-height: 1.08;
-  letter-spacing: -0.01em;
+  line-height: 1.3;
 }
 small {
-  display: block;
   font-size: 15px;
-  color: #505050;
-  margin-top: 2px;
+  color: var(--ink-muted);
 }
-.ready {
-  --ring-ink: var(--red);
-}
-.ready .readiness {
-  color: #b3210a;
-  font-weight: 700;
-}
-strong svg {
-  width: 17px;
-  height: 17px;
-  vertical-align: -2px;
-  margin-left: 4px;
-  color: var(--red);
-  fill: currentColor;
-}
-.more {
+.icon-button {
   flex: none;
-  width: 44px;
-  height: 46px;
-  display: grid;
-  place-items: center;
-}
-@media (hover: hover) {
-  .open-piece:hover strong,
-  .more:hover {
-    color: var(--red);
+  color: var(--ink-muted);
+  &:focus-visible {
+    outline-offset: -3px;
   }
 }
-.top {
-  background: #111;
-  color: white;
-  padding-left: 10px;
-  --ring-empty: #555;
-  --ring-ink: white;
+.favorite {
+  svg {
+    width: 21px;
+    height: 21px;
+  }
+  &[aria-pressed='true'] {
+    color: var(--green);
+    svg {
+      fill: currentColor;
+    }
+  }
 }
-.top .open-piece :is(strong, small) {
-  color: white;
+@media (hover: hover) {
+  .piece-row:hover {
+    background: var(--green-soft);
+  }
+  .icon-button:hover {
+    color: var(--green);
+  }
 }
-mark {
-  color: inherit;
-  background: none;
-  text-decoration: underline 2px;
-  text-underline-offset: 3px;
+@media (width < 560px) {
+  .open-piece {
+    display: block;
+    padding: 8px 4px 8px 0;
+  }
+  .open-piece:focus-visible {
+    outline-offset: -3px;
+  }
+  strong,
+  small {
+    display: block;
+  }
+  strong {
+    font-size: 19px;
+  }
 }

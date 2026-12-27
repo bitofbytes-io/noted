@@ -87,7 +87,6 @@ describe('App authentication gate', () => {
     ]);
     const api = TestBed.inject(ApiService);
     Object.assign(api, {
-      preferences: () => of({ libraryFilter: 'all', librarySort: 'composer' }),
       imports: () => of([]),
       pieceSummaries: () => of([]),
     });
@@ -97,7 +96,7 @@ describe('App authentication gate', () => {
       await fixture.whenStable();
       fixture.detectChanges();
       const account = fixture.nativeElement.querySelector('.account-button');
-      if (path === '/') expect(account?.getAttribute('aria-label')).toBe('Local learner');
+      if (path === '/') expect(account?.textContent.trim()).toBe('Local learner Dev');
       else expect(account).toBeNull();
     }
     expect(api.session).toHaveBeenCalledTimes(1);

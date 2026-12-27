@@ -1,9 +1,9 @@
-# Recital app icons
+# Noted app icons
 
-The five quarter rings in `web/public/recital.svg` echo the library readiness
-indicator. Three white and two black arcs sit on an opaque `#d4290c` square.
-The v5 assets use a tighter crop for tabs and leave room for the Home Screen
-mask. Sign-in uses the same generated SVG as browser tabs.
+The source in `web/public/noted-icon.svg` is a cream N on an opaque forest-green
+64×64 tile. The v6 tab icons and sign-in mark use a tighter crop
+(`viewBox="7 7 50 50"`) for legibility at 16px. Home Screen icons use the full
+tile. Keep square corners so each device can apply its own mask.
 
 ## Regenerate
 
@@ -23,6 +23,6 @@ Keep the version in the script and links in `web/src/index.html` aligned.
 - 152, 167 and 180px opaque PNGs for Apple Home Screens
 - Unversioned `favicon.svg`, `favicon.ico` and `apple-touch-icon.png` fallbacks
 
-A new versioned URL refreshes icon discovery. An existing iPad Home Screen
-shortcut may keep its previously saved image. If needed, add the updated
-site to the Home Screen again. Check the appearance on a physical iPad separately.
+Update both `web/src/index.html` and `web/src/app/app.html` with a fresh version
+when changing the artwork. Remove the old iPad Home Screen shortcut and add
+the site again in Safari to refresh its cached icon.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package the shared Recital emblem for browsers and Home Screens."""
+"""Package the green N for browsers and Home Screens."""
 
 from io import BytesIO
 from pathlib import Path
@@ -11,22 +11,8 @@ from resvg_py import svg_to_bytes
 
 
 PUBLIC = Path(__file__).resolve().parents[1] / "web" / "public"
-EMBLEM = PUBLIC / "recital.svg"
-BACKGROUND = "#d4290c"
-VERSION = "v5"
-
-
-def icon_svg(side):
-    """Center the actual masthead SVG on an opaque square, leaving OS masking to the device."""
-    ET.register_namespace("", "http://www.w3.org/2000/svg")
-    mark = ET.parse(EMBLEM).getroot()
-    _, _, width, height = map(int, mark.attrib["viewBox"].split())
-    mark.attrib.update(x=str((side - width) // 2), y=str((side - height) // 2),
-                       width=str(width), height=str(height))
-    svg = ET.Element("svg", viewBox=f"0 0 {side} {side}")
-    ET.SubElement(svg, "rect", width=str(side), height=str(side), fill=BACKGROUND)
-    svg.append(mark)
-    return ET.tostring(svg, encoding="unicode") + "\n"
+EMBLEM = PUBLIC / "noted-icon.svg"
+VERSION = "v6"
 
 
 def render(svg, size):
@@ -38,8 +24,11 @@ def render(svg, size):
 
 def main():
     # Give the mark more room on Home Screens than in a 16-pixel browser tab.
-    favicon = icon_svg(44)
-    home = icon_svg(52)
+    home = EMBLEM.read_text(encoding="utf-8")
+    ET.register_namespace("", "http://www.w3.org/2000/svg")
+    tile = ET.fromstring(home)
+    tile.set("viewBox", "7 7 50 50")
+    favicon = ET.tostring(tile, encoding="unicode") + "\n"
     name = f"noted-favicon-{VERSION}"
     touch = f"noted-apple-touch-icon-{VERSION}"
     (PUBLIC / f"{name}.svg").write_text(favicon, encoding="utf-8")

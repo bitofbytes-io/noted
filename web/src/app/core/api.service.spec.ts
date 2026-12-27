@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { ApiService } from './api.service';
 
 describe('ApiService IMSLP search', () => {
@@ -40,7 +40,7 @@ describe('ApiService IMSLP search', () => {
 });
 
 describe('ApiService library filter', () => {
-  it('loads every piece as summaries, and saves the filter and sort', async () => {
+  it('loads all summaries and includes every status in similar matches', async () => {
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
@@ -53,18 +53,14 @@ describe('ApiService library filter', () => {
     request.flush([]);
     await expect(listed).resolves.toEqual([]);
 
-    const filter = firstValueFrom(api.savePreferences({ libraryFilter: 'favorites' }));
-    const putFilter = http.expectOne('/api/account/preferences');
-    expect(putFilter.request.method).toBe('PUT');
-    expect(putFilter.request.body).toEqual({ libraryFilter: 'favorites' });
-    putFilter.flush({ libraryFilter: 'favorites', librarySort: 'title' });
-    await expect(filter).resolves.toEqual({ libraryFilter: 'favorites', librarySort: 'title' });
-
-    const saved = firstValueFrom(api.savePreferences({ librarySort: 'composer' }));
-    const put = http.expectOne('/api/account/preferences');
-    expect(put.request.body).toEqual({ librarySort: 'composer' });
-    put.flush({ libraryFilter: 'current', librarySort: 'composer' });
-    await saved;
+    for (const view of ['all', 'favorites'] as const) {
+      const result = firstValueFrom(api.suggestPieces('chopin', view));
+      const suggestions = http.expectOne((r) => r.url === '/api/library/suggestions');
+      expect(suggestions.request.params.get('status')).toBe('all');
+      expect(suggestions.request.params.get('favorite')).toBe(view === 'favorites' ? 'true' : null);
+      suggestions.flush([]);
+      await result;
+    }
     http.verify();
   });
 
@@ -116,24 +112,4 @@ describe('ApiService shortcut token', () => {
     await removed;
     http.verify();
   });
-});
-
-it('sends a keepalive practice write and distinguishes a repeat', async () => {
-  TestBed.configureTestingModule({ providers: [provideHttpClient()] });
-  const api = TestBed.inject(ApiService);
-  const request = vi.spyOn(globalThis, 'fetch');
-  try {
-    for (const status of [201, 200, 403]) {
-      request.mockResolvedValueOnce(new Response(null, { status }));
-      const result = firstValueFrom(api.recordPractice('score', '2026-12-23'));
-      if (status === 403) await expect(result).rejects.toMatchObject({ status });
-      else await expect(result).resolves.toBe(status === 201);
-    }
-    expect(request).toHaveBeenCalledWith(
-      '/api/pieces/score/practices/2026-12-23',
-      expect.objectContaining({ keepalive: true, method: 'PUT', mode: 'same-origin' }),
-    );
-  } finally {
-    request.mockRestore();
-  }
 });

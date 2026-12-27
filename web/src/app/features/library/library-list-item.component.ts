@@ -1,60 +1,31 @@
 import { Component, ElementRef, inject, input, output, computed } from '@angular/core';
-import { LucideHeart, LucideEllipsis } from '@lucide/angular';
 import { PieceSummary } from '../../core/models';
 import { libraryElement, libraryPieceRows, librarySearchInput } from './library-dom';
+import { LibraryIconComponent } from './library-icon.component';
 import { LibraryStore } from './library.store';
 import { matchParts } from './library.utils';
 import { MatchPartsPipe } from './match-parts.pipe';
-import { RingsComponent } from './recital/rings.component';
 
 @Component({
   selector: 'app-library-list-item',
-  imports: [LucideHeart, LucideEllipsis, RingsComponent, MatchPartsPipe],
+  imports: [LibraryIconComponent, MatchPartsPipe],
   templateUrl: './library-list-item.component.html',
   styleUrl: './library-list-item.component.scss',
 })
 export class LibraryListItemComponent {
-  private readonly store = inject(LibraryStore);
+  protected readonly store = inject(LibraryStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly piece = input.required<PieceSummary>();
-  readonly top = input(false);
   readonly opened = output<PieceSummary>();
   readonly details = output<PieceSummary>();
   protected readonly query = this.store.query;
-  protected readonly state = computed(() => this.store.stats().get(this.piece().id));
   protected readonly subtitle = computed(() => {
     const p = this.piece();
     const alias =
       this.store.searching() &&
       p.aliases &&
       matchParts(p.aliases, this.query()).some((part) => part.mark);
-    const info = alias
-      ? p.aliases
-      : this.store.searching() || this.store.sort() === 'composer'
-        ? p.opus || p.musicKey
-        : p.composer || 'Composer unknown';
-    const status =
-      p.status === 'playing'
-        ? ''
-        : info
-          ? p.status
-          : p.status === 'learning'
-            ? 'Learning'
-            : 'Shelved';
-    return [info, status].filter(Boolean).join(', ');
-  });
-  protected readonly label = computed(() => {
-    const p = this.piece();
-    return [
-      p.pdf ? 'Play ' + p.title : 'Edit ' + p.title,
-      p.composer,
-      p.favorite ? 'Favorite' : '',
-      this.subtitle(),
-      !p.pdf ? 'No PDF yet' : '',
-      this.state()?.text,
-    ]
-      .filter(Boolean)
-      .join(', ');
+    return alias ? p.aliases : p.opus || p.musicKey;
   });
   /** Up and Down move between rows, Up from the first back to the search; Escape clears it. */
   protected rowKey(event: KeyboardEvent): void {

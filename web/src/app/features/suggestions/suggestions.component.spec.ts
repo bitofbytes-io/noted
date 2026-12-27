@@ -79,11 +79,11 @@ describe('Additional library matches', () => {
     current.next([piece('new')]);
     old.next([piece('stale')]);
     expect(component.results()[0].id).toBe('new');
-    change('filter', 'shelved');
+    change('filter', 'favorites');
     expect(component.results()).toEqual([]);
     expect(current.observed).toBe(false);
     vi.advanceTimersByTime(250);
-    expect(api.suggestPieces).toHaveBeenLastCalledWith('tchaikovsky', 'shelved');
+    expect(api.suggestPieces).toHaveBeenLastCalledWith('tchaikovsky', 'favorites');
     change('owner', '');
     expect(component.results()).toEqual([]);
     vi.advanceTimersByTime(500);

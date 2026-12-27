@@ -12,7 +12,6 @@ import {
   lastUsedText,
   listeningUrlError,
   paramsOfView,
-  playedText,
   viewFromParams,
 } from './library.utils';
 
@@ -41,7 +40,6 @@ const titles = (pieces: PieceSummary[]) => pieces.map((piece) => piece.title);
 const view = (fields: Partial<LibraryView>): LibraryView => ({
   query: '',
   filter: 'all',
-  sort: 'title',
   ...fields,
 });
 
@@ -60,7 +58,7 @@ describe('filterAndSort', () => {
       summary({ title: 'Ännchen', composer: 'Émile Waldteufel' }),
     ].reverse();
     // The same order as TestSortByComposer in internal/app/composer_sort_test.go.
-    expect(titles(filterAndSort(pieces, view({ sort: 'composer' })))).toEqual([
+    expect(titles(filterAndSort(pieces, view({})))).toEqual([
       'Prelude in C major',
       'Solfeggietto',
       'Goldberg Variations',
@@ -74,44 +72,13 @@ describe('filterAndSort', () => {
     ]);
   });
 
-  it('orders by title ignoring case and accents, then by the played and added times', () => {
+  it('includes every status, including when filtering favorites', () => {
     const pieces = [
-      summary({
-        title: 'b',
-        createdAt: '2026-10-03T09:00:00Z',
-        lastPlayedAt: '2026-10-10T09:00:00Z',
-      }),
-      summary({ title: 'Ä', createdAt: '2026-10-01T09:00:00Z', lastPlayedAt: null }),
-      summary({ title: 'c', createdAt: '2026-10-02T09:00:00Z', pdf: null }),
-      summary({
-        title: 'D',
-        createdAt: '2026-10-02T09:00:00Z',
-        lastPlayedAt: '2026-10-12T09:00:00.123456Z',
-      }),
+      summary({ title: 'Ballade', status: 'shelved', favorite: true }),
+      summary({ title: 'Adagio', status: 'learning' }),
     ];
-    expect(titles(filterAndSort(pieces, view({ sort: 'title' })))).toEqual(['Ä', 'b', 'c', 'D']);
-    expect(titles(filterAndSort(pieces, view({ sort: 'recent' })))).toEqual(['D', 'b', 'Ä', 'c']);
-    expect(titles(filterAndSort(pieces, view({ sort: 'added' })))).toEqual(['b', 'c', 'D', 'Ä']);
-    // Never played first, then the longest unplayed; no PDF last.
-    expect(titles(filterAndSort(pieces, view({ sort: 'fresh' })))).toEqual(['Ä', 'b', 'D', 'c']);
-  });
-
-  it('filters by status and favorite, and a search never hides a shelved piece', () => {
-    const pieces = [
-      summary({ title: 'Learning', status: 'learning' }),
-      summary({ title: 'Playing', status: 'playing', favorite: true }),
-      summary({ title: 'Shelved', status: 'shelved' }),
-    ];
-    const shown = (fields: Partial<LibraryView>) => titles(filterAndSort(pieces, view(fields)));
-    expect(shown({ filter: 'current' })).toEqual(['Learning', 'Playing']);
-    expect(shown({ filter: 'all' })).toEqual(['Learning', 'Playing', 'Shelved']);
-    expect(shown({ filter: 'favorites' })).toEqual(['Playing']);
-    expect(shown({ filter: 'shelved' })).toEqual(['Shelved']);
-    expect(shown({ filter: 'current', query: 'shelved' })).toEqual(['Shelved']);
-    // Punctuation alone is no search.
-    expect(shown({ filter: 'current', query: ' % ' })).toEqual(['Learning', 'Playing']);
-    // A chosen filter still applies while searching.
-    expect(shown({ filter: 'learning', query: 'shelved' })).toEqual([]);
+    expect(titles(filterAndSort(pieces, view({})))).toEqual(['Adagio', 'Ballade']);
+    expect(titles(filterAndSort(pieces, view({ filter: 'favorites' })))).toEqual(['Ballade']);
   });
 
   it('requires every folded word, and ranks a title prefix, then word starts, then the rest', () => {
@@ -124,8 +91,7 @@ describe('filterAndSort', () => {
       summary({ title: 'Allegro', composer: 'Carl Ballard' }),
       summary({ title: 'Fireball', composer: 'Someone' }),
     ];
-    const found = (query: string, sort: LibraryView['sort'] = 'title') =>
-      titles(filterAndSort(pieces, view({ query, sort })));
+    const found = (query: string) => titles(filterAndSort(pieces, view({ query })));
     expect(found('DVOŘÁK')).toEqual(['Humoresque']);
     expect(found('op 101')).toEqual(['Humoresque']);
     expect(found('faure singing')).toEqual(['Pavane']);
@@ -134,13 +100,6 @@ describe('filterAndSort', () => {
     expect(found('chopin sonata')).toEqual([]);
     // Title prefix, then a word start (Ballard), then inside a word (Fireball).
     expect(found('ball')).toEqual(['Ballade No. 1', 'Ballade No. 4', 'Allegro', 'Fireball']);
-    // Within a rank, the chosen sort applies.
-    expect(found('ball', 'composer')).toEqual([
-      'Ballade No. 1',
-      'Ballade No. 4',
-      'Allegro',
-      'Fireball',
-    ]);
   });
 
   it('ranks a whole term above a title prefix', () => {
@@ -220,14 +179,14 @@ describe('filterAndSort', () => {
 });
 
 describe('whole catalogue ranking', () => {
-  it('puts op10 before op101/106 while preserving the chosen sort in ties', () => {
+  it('puts op10 before op101/106 while preserving composer order in ties', () => {
     const pieces = [
       summary({ title: 'Op. 101', composer: 'Bach' }),
       summary({ title: 'Op. 106', composer: 'Chopin' }),
       summary({ title: 'Z study', composer: 'Bach', opus: 'Op. 10', favorite: true }),
       summary({ title: 'A study', composer: 'Chopin', opus: 'Op. 10', favorite: true }),
     ];
-    expect(titles(filterAndSort(pieces, view({ query: 'op10', sort: 'composer' })))).toEqual([
+    expect(titles(filterAndSort(pieces, view({ query: 'op10' })))).toEqual([
       'Z study',
       'A study',
       'Op. 101',
@@ -238,8 +197,8 @@ describe('whole catalogue ranking', () => {
       'Op. 101',
     ]);
     expect(titles(filterAndSort(pieces, view({ query: 'op10', filter: 'favorites' })))).toEqual([
-      'A study',
       'Z study',
+      'A study',
     ]);
   });
   it('uses separate fields after a save and excludes the wrong key', () => {
@@ -298,50 +257,12 @@ describe('matchParts', () => {
 });
 
 describe('the library address', () => {
-  const remembered = { filter: 'all', sort: 'composer' } as const;
-
-  it('reads the search, filter and sort, leaving out what it does not know', () => {
-    const read = (params: Record<string, string>) => viewFromParams(convertToParamMap(params));
-    expect(read({ q: 'bach', show: 'favorites', sort: 'fresh' })).toEqual({
-      query: 'bach',
-      filter: 'favorites',
-      sort: 'composer',
-    });
-    expect(read({ show: 'sets', sort: 'random', q: '' })).toEqual({});
-  });
-
-  it('names a filter or sort only when this tab chose it or the address had it', () => {
-    const chosen = { filter: true, sort: true };
-    const rememberedOnly = { filter: false, sort: false };
-    expect(paramsOfView(view({ filter: 'all', sort: 'composer' }), remembered, chosen)).toEqual({});
-    expect(
-      paramsOfView(view({ query: 'bach', filter: 'shelved', sort: 'added' }), remembered, chosen),
-    ).toEqual({ q: 'bach', show: 'shelved', sort: 'added' });
-    expect(
-      paramsOfView(
-        view({ filter: 'current', sort: 'title' }),
-        { filter: 'all', sort: 'recent' },
-        chosen,
-      ),
-    ).toEqual({ show: 'current', sort: 'title' });
-    // A saved preference the address did not name, and this tab did not choose, stays out.
-    expect(
-      paramsOfView(
-        view({ query: 'bach', filter: 'all', sort: 'composer' }),
-        { filter: 'all', sort: 'composer' },
-        rememberedOnly,
-      ),
-    ).toEqual({ q: 'bach' });
-  });
-});
-
-describe('playedText', () => {
-  it('names the day the piece was last played', () => {
-    const now = new Date(2026, 9, 3, 0, 30);
-    expect(playedText(null, now)).toBe('Not played yet');
-    expect(playedText(new Date(2026, 9, 3, 0, 5).toISOString(), now)).toBe('Played today');
-    expect(playedText(new Date(2026, 9, 2, 23).toISOString(), now)).toBe('Played yesterday');
-    expect(playedText(new Date(2026, 8, 28, 12).toISOString(), now)).toBe('Played 28 Sep 2026');
+  it('round trips the query and favorites and ignores obsolete options', () => {
+    const params = { q: 'c#', show: 'favorites' };
+    expect(paramsOfView(viewFromParams(convertToParamMap({ ...params, sort: 'recent' })))).toEqual(
+      params,
+    );
+    expect(paramsOfView(viewFromParams(convertToParamMap({ show: 'learning' })))).toEqual({});
   });
 });
 

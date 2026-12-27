@@ -7,7 +7,8 @@
 .prepare {
   width: min(100%, var(--page-max-wide));
   margin: 0 auto;
-  padding: env(safe-area-inset-top) var(--page-pad) calc(120px + env(safe-area-inset-bottom));
+  padding: env(safe-area-inset-top) max(var(--page-pad), env(safe-area-inset-right))
+    calc(120px + env(safe-area-inset-bottom)) max(var(--page-pad), env(safe-area-inset-left));
 }
 
 .prepare.wide {
@@ -42,8 +43,8 @@
 }
 
 h1 {
-  font-size: clamp(30px, 4vw, 40px);
-  font-weight: 800;
+  font-size: clamp(34px, 4.7vw, 48px);
+  font-weight: 600;
   line-height: 1.1;
 }
 
@@ -98,7 +99,7 @@ h1 {
   border: 1px solid var(--line-strong);
 
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 600;
   transition:
     background 150ms ease,
     border-color 150ms ease,
@@ -107,12 +108,12 @@ h1 {
 
 .steps .active {
   color: var(--ink);
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .steps .active .step-number {
-  border-color: var(--red);
-  background: var(--red);
+  border-color: var(--green);
+  background: var(--green);
   color: white;
 }
 
@@ -137,7 +138,8 @@ h1 {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: 14px var(--page-pad) calc(14px + env(safe-area-inset-bottom));
+  padding: 14px max(var(--page-pad), env(safe-area-inset-right))
+    calc(14px + env(safe-area-inset-bottom)) max(var(--page-pad), env(safe-area-inset-left));
   border-top: 1px solid var(--line);
   background: var(--paper-raised);
 }
@@ -193,10 +195,6 @@ h1 {
   .steps button {
     padding: 0 6px;
     gap: 8px;
-  }
-
-  h1 {
-    font-size: 30px;
   }
 
   .workspace {

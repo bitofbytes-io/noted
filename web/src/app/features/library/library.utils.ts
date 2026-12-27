@@ -8,37 +8,29 @@ import {
   searchTermSpans,
   searchTerms,
 } from '../../core/search';
-import {
-  LIBRARY_FILTERS,
-  LIBRARY_SORTS,
-  LibraryFilter,
-  LibrarySort,
-  Piece,
-  PieceSummary,
-} from '../../core/models';
+import { LibraryFilter, Piece, PieceSummary } from '../../core/models';
 
-/** What the library shows: the search as typed, the filter and the sort. */
 export interface LibraryView {
   query: string;
   filter: LibraryFilter;
-  sort: LibrarySort;
 }
 
 /**
  * The pieces the library shows, in order. Every search term of the search must
  * appear in a piece's search text, as on the server. While searching, a title
  * that starts with the search comes first, then pieces where every word starts
- * a word, then the rest, each group in the chosen sort.
+ * a word, then the rest, each group in composer order.
  */
 export function filterAndSort(pieces: readonly PieceSummary[], view: LibraryView): PieceSummary[] {
   const words = searchTerms(view.query);
   const query = words.join(' ');
   const shown = pieces.filter(
     (piece) =>
-      inFilter(piece, view.filter, words.length > 0) &&
+      (view.filter === 'all' || piece.favorite) &&
       words.every((word) => matchesSearchTerm(piece.searchText, word)),
   );
-  const order = ORDERS[view.sort];
+  const order = (a: PieceSummary, b: PieceSummary) =>
+    composerOrder(a.composer, b.composer) || titleOrder(a, b);
   if (!words.length) return shown.sort(order);
   const prefix: TitlePrefix = {
     folded: fold(view.query),
@@ -55,48 +47,19 @@ export function filterAndSort(pieces: readonly PieceSummary[], view: LibraryView
     .map(({ piece }) => piece);
 }
 
-/** The library's address: /?q=bach&show=favorites&sort=composer. */
-export type LibraryParams = Partial<Record<'q' | 'show' | 'sort', string>>;
+export type LibraryParams = { q?: string; show?: 'favorites' };
 
-/** The parts of the view an address names; a filter or sort it does not know is left out. */
-export function recitalFilter(filter: LibraryFilter): LibraryFilter {
-  return filter === 'current' || filter === 'playing' ? 'all' : filter;
-}
-export function recitalSort(sort: LibrarySort): LibrarySort {
-  return sort === 'added' || sort === 'fresh' ? 'composer' : sort;
-}
-export function viewFromParams(params: { get(name: string): string | null }): Partial<LibraryView> {
-  const view: Partial<LibraryView> = {};
-  const query = params.get('q');
-  const filter = LIBRARY_FILTERS.find((option) => option.value === params.get('show'));
-  const sort = LIBRARY_SORTS.find((option) => option.value === params.get('sort'));
-  if (query) view.query = query;
-  if (filter) view.filter = recitalFilter(filter.value);
-  if (sort) view.sort = recitalSort(sort.value);
-  return view;
+export function viewFromParams(params: { get(name: string): string | null }): LibraryView {
+  return {
+    query: params.get('q') ?? '',
+    filter: params.get('show') === 'favorites' ? 'favorites' : 'all',
+  };
 }
 
-/**
- * The address of a view. The search is always named. A filter or sort is named
- * only when this tab chose it or the address already carried it — a saved
- * preference on its own stays out, so a reload or the reader's back-fallback
- * can pick up a change made on another device. Even then it is left out when
- * it is both the default and the one the server remembers: a bare address
- * opens on that one.
- */
-export function paramsOfView(
-  view: LibraryView,
-  remembered: Pick<LibraryView, 'filter' | 'sort'>,
-  explicit: { filter: boolean; sort: boolean },
-): LibraryParams {
+export function paramsOfView(view: LibraryView): LibraryParams {
   const params: LibraryParams = {};
   if (view.query) params.q = view.query;
-  if (explicit.filter && (view.filter !== 'all' || view.filter !== remembered.filter)) {
-    params.show = view.filter;
-  }
-  if (explicit.sort && (view.sort !== 'composer' || view.sort !== remembered.sort)) {
-    params.sort = view.sort;
-  }
+  if (view.filter === 'favorites') params.show = view.filter;
   return params;
 }
 
@@ -166,20 +129,6 @@ interface TitlePrefix {
   parts: string;
 }
 
-/** Whether the piece belongs under the filter. A search never hides a shelved piece. */
-export function inFilter(piece: PieceSummary, filter: LibraryFilter, searching: boolean): boolean {
-  switch (filter) {
-    case 'current':
-      return piece.status !== 'shelved' || searching;
-    case 'all':
-      return true;
-    case 'favorites':
-      return piece.favorite;
-    default:
-      return piece.status === filter;
-  }
-}
-
 function matchRank(piece: PieceSummary, prefix: TitlePrefix, words: string[]): number {
   if (
     fold(piece.title).startsWith(prefix.folded) ||
@@ -195,8 +144,6 @@ function matchRank(piece: PieceSummary, prefix: TitlePrefix, words: string[]): n
 /** The server's loose collation: case, accents and width are ignored. */
 const collator = new Intl.Collator('und', { sensitivity: 'base', numeric: true });
 
-type Order = (a: PieceSummary, b: PieceSummary) => number;
-
 function titleOrder(a: PieceSummary, b: PieceSummary): number {
   return (
     collator.compare(a.title, b.title) ||
@@ -204,26 +151,6 @@ function titleOrder(a: PieceSummary, b: PieceSummary): number {
     (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
   );
 }
-
-/** Newest first, with a missing time last. */
-function newestFirst(a: string | null, b: string | null): number {
-  if (a === b) return 0;
-  if (a === null || b === null) return a === null ? 1 : -1;
-  return Date.parse(b) - Date.parse(a);
-}
-
-/** The library's sorts, as the API orders them (internal/app/service.go). */
-const ORDERS: Record<LibrarySort, Order> = {
-  title: titleOrder,
-  composer: (a, b) => composerOrder(a.composer, b.composer) || titleOrder(a, b),
-  recent: (a, b) => newestFirst(a.lastPlayedAt, b.lastPlayedAt) || titleOrder(a, b),
-  added: (a, b) => newestFirst(a.createdAt, b.createdAt) || titleOrder(a, b),
-  // Never played first, then the longest unplayed; pieces without a PDF last.
-  fresh: (a, b) =>
-    Number(!a.pdf) - Number(!b.pdf) ||
-    -newestFirst(a.lastPlayedAt, b.lastPlayedAt) ||
-    titleOrder(a, b),
-};
 
 /**
  * By composer surname, then the composer's full name, so C. P. E. Bach and
@@ -333,9 +260,4 @@ export function lastUsedText(iso: string | null, now = new Date()): string {
   if (days <= 0) return 'today';
   if (days === 1) return 'yesterday';
   return formatDay(iso);
-}
-
-/** "Played yesterday": when the reader last saved the piece, in the shortcut's day wording. */
-export function playedText(lastPlayedAt: string | null, now = new Date()): string {
-  return lastPlayedAt ? `Played ${lastUsedText(lastPlayedAt, now)}` : 'Not played yet';
 }

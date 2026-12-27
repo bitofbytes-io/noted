@@ -2,7 +2,7 @@ import { Params } from '@angular/router';
 
 const KEY = 'noted.libraryQuery';
 
-/** Keeps the library's last search, filter and sort for this tab, for a reader opened without it. */
+/** Keeps the library's last search and favorites filter for this tab, for a reader opened without it. */
 export function rememberLibraryParams(params: Params): void {
   try {
     sessionStorage.setItem(KEY, JSON.stringify(params));

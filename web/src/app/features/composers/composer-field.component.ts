@@ -99,12 +99,12 @@ import { fold } from '../../core/search';
       overflow-wrap: anywhere;
     }
     button[aria-selected='true'] {
-      background: var(--subtle);
-      box-shadow: inset 3px 0 var(--red);
+      background: var(--green-soft);
+      border-inline-start: 3px solid var(--green);
     }
     @media (hover: hover) {
       button:hover {
-        background: var(--subtle);
+        background: var(--green-soft);
       }
     }
     small {

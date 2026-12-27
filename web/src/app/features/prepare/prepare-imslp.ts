@@ -140,6 +140,9 @@ export class ImslpSearch {
   statusText(): string {
     switch (this.status()) {
       case 'idle':
+        if (this.query.trim().length > 100) return 'Shorten the search to 100 characters.';
+        if (this.query.trim().length >= 2)
+          return 'Press Enter or edit the search to look on IMSLP.';
         return 'Type at least two characters.';
       case 'searching':
         return 'Searching IMSLP…';

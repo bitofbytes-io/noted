@@ -1,10 +1,10 @@
-<div class="search">
-  <svg lucideSearch aria-hidden="true"></svg>
+<label class="search" [class.filled]="query()">
+  <svg appLibraryIcon="search"></svg>
   <input
     #searchInput
     type="search"
     aria-label="Search by title, composer, other names or notes"
-    [placeholder]="'Search ' + pieces().length + (pieces().length === 1 ? ' piece' : ' pieces')"
+    placeholder="Search title or composer"
     autocomplete="off"
     enterkeyhint="go"
     aria-keyshortcuts="/"
@@ -12,13 +12,12 @@
     (ngModelChange)="query.set($event)"
     (keydown)="searchKey($event)"
   />
-  @if (query()) {
-    <button
-      class="icon-button"
-      aria-label="Clear search"
-      (click)="clearSearch(); searchInput.focus()"
-    >
-      <svg lucideX></svg>
-    </button>
-  }
-</div>
+</label>
+<button
+  class="favorites"
+  aria-label="Favorites"
+  [attr.aria-pressed]="store.filter() === 'favorites'"
+  (click)="store.toggleFavorites()"
+>
+  <svg appLibraryIcon="heart"></svg><span>Favorites</span>
+</button>

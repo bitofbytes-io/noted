@@ -8,25 +8,23 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { LucideSearch } from '@lucide/angular';
 import { PieceSummary } from '../../core/models';
-import { LucideX } from '@lucide/angular';
 import { libraryElement, libraryPieceRows, librarySuggestionButtons } from './library-dom';
+import { LibraryIconComponent } from './library-icon.component';
 import { LibraryStore } from './library.store';
 
 /** Search field and keyboard navigation. */
 @Component({
   selector: 'app-library-toolbar',
-  imports: [FormsModule, LucideSearch, LucideX],
+  imports: [LibraryIconComponent, FormsModule],
   templateUrl: './library-toolbar.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './library-toolbar.component.scss',
 })
 export class LibraryToolbarComponent {
-  private readonly store = inject(LibraryStore);
+  protected readonly store = inject(LibraryStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('searchInput');
-  protected readonly pieces = this.store.allPieces;
   protected readonly query = this.store.query;
 
   readonly opened = output<PieceSummary>();
@@ -50,7 +48,7 @@ export class LibraryToolbarComponent {
     if (event.isComposing) return;
     const root = libraryElement(this.host.nativeElement);
     if (event.key === 'Enter') {
-      const first = this.store.listed()[0];
+      const first = this.store.visible()[0];
       if (this.store.searching() && first) {
         event.preventDefault();
         this.openPiece(first);

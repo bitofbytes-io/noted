@@ -37,38 +37,7 @@ export interface PiecePdf {
 /** Where a piece sits in the pianist's work. Favorites are separate. */
 export type PieceStatus = 'learning' | 'playing' | 'shelved';
 
-export const PIECE_STATUSES: readonly { value: PieceStatus; label: string }[] = [
-  { value: 'learning', label: 'Learning' },
-  { value: 'playing', label: 'Playing' },
-  { value: 'shelved', label: 'Shelved' },
-];
-
-/** The library's filter. `current` and `playing` remain for legacy links. */
-export type LibraryFilter = 'current' | 'all' | 'favorites' | PieceStatus;
-
-export const LIBRARY_FILTERS: readonly { value: LibraryFilter; label: string }[] = [
-  { value: 'current', label: 'Learning & Playing' },
-  { value: 'all', label: 'All' },
-  { value: 'favorites', label: 'Favorites' },
-  ...PIECE_STATUSES,
-];
-
-/** The library's order. Recently played and Fresh use when the reader last saved the piece. */
-export type LibrarySort = 'title' | 'composer' | 'recent' | 'added' | 'fresh';
-
-export const LIBRARY_SORTS: readonly { value: LibrarySort; label: string; hint?: string }[] = [
-  { value: 'title', label: 'Title' },
-  { value: 'composer', label: 'Composer' },
-  { value: 'recent', label: 'Recently played' },
-  { value: 'added', label: 'Recently added' },
-  { value: 'fresh', label: 'Fresh', hint: 'least recently played first' },
-];
-
-/** Per-user settings kept on the server, so they follow the user across devices. */
-export interface Preferences {
-  libraryFilter: LibraryFilter;
-  librarySort: LibrarySort;
-}
+export type LibraryFilter = 'all' | 'favorites';
 
 /** Finalization alone can report an advisory same-owner PDF match. */
 export interface FinalizeResult extends Piece {
@@ -86,7 +55,7 @@ export interface Piece {
   sourceUrl: string;
   listeningUrl: string;
   notes: string;
-  /** Other names to search by, such as "Moonlight Sonata"; rows do not show them. */
+  /** Other names to search by, such as "Moonlight Sonata". */
   aliases: string;
   createdAt: string;
   updatedAt: string;
@@ -112,8 +81,6 @@ export type PieceSummary = Pick<
   | 'lastPlayedAt'
   | 'createdAt'
 > & {
-  practiceCount?: number;
-  practiceDays?: string[];
   lastPage?: number;
   opus?: string;
   musicKey?: string;
@@ -128,12 +95,10 @@ export interface PieceInput {
   title: string;
   composer: string;
   favorite: boolean;
-  /** Set from the library only; import drafts leave it out. */
-  status?: PieceStatus;
   sourceUrl: string;
   listeningUrl: string;
   notes: string;
-  /** Set from the library only, like status; import drafts leave it out. */
+  /** Set from the library only; import drafts leave it out. */
   aliases?: string;
 }
 

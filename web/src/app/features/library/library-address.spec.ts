@@ -1,6 +1,9 @@
-import { of, throwError } from 'rxjs';
+import { of } from 'rxjs';
+import { TestBed } from '@angular/core/testing';
+import { ReaderSaveEvents } from '../../core/reader-save-events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Piece, PieceSummary, Preferences, Session } from '../../core/models';
+import { Piece, PieceSummary, Session } from '../../core/models';
+import { listPosition, restorePosition } from './library-dom';
 import { libraryFixture, testPiece } from './library-testing';
 
 describe('LibraryComponent address and keys', () => {
@@ -23,13 +26,11 @@ describe('LibraryComponent address and keys', () => {
 
   async function setup(
     params: Record<string, string> = {},
-    preferences: Partial<Preferences> = {},
     { session, suggestions = [] }: { session?: Session; suggestions?: PieceSummary[] } = {},
   ) {
     const library = await libraryFixture({
       rows: pieces,
       params,
-      preferences,
       session,
       api: {
         suggestPieces: vi.fn(() => of(suggestions)),
@@ -50,89 +51,39 @@ describe('LibraryComponent address and keys', () => {
   const addressWrites = (navigate: { mock: { calls: unknown[][] } }) =>
     navigate.mock.calls.filter(([commands]) => (commands as unknown[]).length === 0);
 
-  it('opens on the search, filter and sort in the address over the remembered ones', async () => {
-    const { api, navigate, root, input, titles } = await setup(
-      { q: 'chopin', show: 'all', sort: 'composer' },
-      { libraryFilter: 'favorites', librarySort: 'recent' },
-    );
+  it.each<Record<string, string>>([
+    { show: 'learning' },
+    { show: 'shelved' },
+    { sort: 'recent' },
+    { sort: 'title', show: 'other' },
+  ])('drops obsolete choices %o', async (params) => {
+    const { titles, navigate } = await setup(params);
+    expect(titles()).toHaveLength(3);
+    expect(addressWrites(navigate)).toEqual([[[], { queryParams: {}, replaceUrl: true }]]);
+  });
+  it('keeps the search and favorites in the address and reader fallback, with no server preferences', async () => {
+    const { input, navigate, root, toggleFavorites, type } = await setup({
+      q: 'chopin',
+      show: 'favorites',
+      sort: 'title',
+    });
+    expect(document.activeElement).not.toBe(input);
     expect(input.value).toBe('chopin');
-    expect(titles()).toEqual(['Nocturne in C♯ minor', 'Prelude Op. 28 No. 4']);
-    expect(root.querySelector('.filters [aria-pressed="true"]')?.textContent).toContain('All');
-    expect(root.querySelector('.sorts [aria-pressed="true"]')).toBeNull();
-    // The address already says so, and nothing is remembered for the next visit.
-    expect(addressWrites(navigate)).toEqual([]);
-    expect(api.savePreferences).not.toHaveBeenCalled();
-  });
-
-  it('keeps a remembered filter and sort out of the address until this tab chooses them', async () => {
-    const { choose, api, navigate, type, titles } = await setup(
-      { show: 'nonsense' },
-      { libraryFilter: 'all', librarySort: 'composer' },
-    );
-    expect(titles()).toEqual(['Nocturne in C♯ minor', 'Prelude Op. 28 No. 4', 'Humoresque']);
-    // The unknown show value is dropped, and the saved filter and sort are not written in its place.
-    expect(navigate).toHaveBeenLastCalledWith([], { queryParams: {}, replaceUrl: true });
-
-    await type('dvorak');
-    expect(titles()).toEqual(['Humoresque']);
+    expect(root.querySelector('.favorites')?.getAttribute('aria-pressed')).toBe('true');
     expect(navigate).toHaveBeenLastCalledWith([], {
-      queryParams: { q: 'dvorak' },
+      queryParams: { q: 'chopin', show: 'favorites' },
       replaceUrl: true,
     });
-    // The reader returns to the search, and to a filter or sort only once this tab chose it.
-    expect(JSON.parse(sessionStorage.getItem('noted.libraryQuery')!)).toEqual({ q: 'dvorak' });
-    const writes = addressWrites(navigate).length;
-    await type('dvorak');
-    expect(addressWrites(navigate).length).toBe(writes);
-    expect(api.savePreferences).not.toHaveBeenCalled();
-
-    await choose('sort', 'Last played');
-    expect(navigate).toHaveBeenLastCalledWith([], {
-      queryParams: { q: 'dvorak', sort: 'recent' },
-      replaceUrl: true,
+    expect(JSON.parse(sessionStorage.getItem('noted.libraryQuery')!)).toEqual({
+      q: 'chopin',
+      show: 'favorites',
     });
-    await choose('filter', 'Favorites');
+    await toggleFavorites();
     expect(navigate).toHaveBeenLastCalledWith([], {
-      queryParams: { q: 'dvorak', show: 'favorites', sort: 'recent' },
-      replaceUrl: true,
-    });
-  });
-
-  it('keeps a chosen default filter in the address when saving it fails', async () => {
-    const { choose, api, navigate } = await setup(
-      {},
-      { libraryFilter: 'favorites', librarySort: 'title' },
-    );
-    api.savePreferences.mockReturnValueOnce(throwError(() => new Error('offline')));
-    await choose('filter', 'All');
-    expect(api.savePreferences).toHaveBeenCalledWith({ libraryFilter: 'all' });
-    expect(navigate).toHaveBeenLastCalledWith([], {
-      queryParams: { show: 'all' },
-      replaceUrl: true,
-    });
-  });
-
-  it('leaves out a filter and sort that are both the defaults and the remembered ones', async () => {
-    const { navigate, type } = await setup();
-    expect(addressWrites(navigate)).toEqual([]);
-    await type('nocturne');
-    expect(navigate).toHaveBeenLastCalledWith([], {
-      queryParams: { q: 'nocturne' },
+      queryParams: { q: 'chopin' },
       replaceUrl: true,
     });
     await type('');
-    expect(navigate).toHaveBeenLastCalledWith([], { queryParams: {}, replaceUrl: true });
-  });
-
-  it('remembers the filter shown from the address when it is chosen from the menu', async () => {
-    const { choose, api, navigate } = await setup(
-      { show: 'all' },
-      { libraryFilter: 'favorites', librarySort: 'title' },
-    );
-    // Without it the library would open on Favorites.
-    expect(addressWrites(navigate)).toEqual([]);
-    await choose('filter', 'All');
-    expect(api.savePreferences).toHaveBeenCalledWith({ libraryFilter: 'all' });
     expect(navigate).toHaveBeenLastCalledWith([], { queryParams: {}, replaceUrl: true });
   });
 
@@ -150,6 +101,8 @@ describe('LibraryComponent address and keys', () => {
     expect(marks()).toEqual([]);
     await type('dvor');
     expect(marks()).toEqual(['Dvoř']);
+    expect(root.querySelector('.group h2')?.textContent?.trim()).toBe('Dvořák');
+    await type('anton dvor');
     expect(root.querySelector('.group h2')?.textContent?.trim()).toBe('Antonín Dvořák');
     await type('c# noc');
     expect(marks()).toEqual(['Noc', 'C♯']);
@@ -212,7 +165,6 @@ describe('LibraryComponent address and keys', () => {
     });
     const { api, navigate, root, input, type, press } = await setup(
       {},
-      { libraryFilter: 'all' },
       {
         session: {
           authenticated: true,
@@ -236,6 +188,28 @@ describe('LibraryComponent address and keys', () => {
     expect(navigate).toHaveBeenLastCalledWith(['/reader', 'similar']);
   });
 
+  it('keeps the same row in place when a late reader save adds Recent without drafts', async () => {
+    const { root, render } = await setup();
+    const list = root.querySelector<HTMLElement>('.library')!;
+    const rows = [...list.querySelectorAll<HTMLElement>('.piece-row')];
+    rows.forEach((row, index) => {
+      Object.defineProperty(row, 'offsetTop', {
+        get: () => (list.querySelector('.recent') ? 72 : 0) + index * 56,
+      });
+    });
+    list.scrollTop = 42;
+    list.dispatchEvent(new Event('scroll'));
+    expect(list.querySelector('.recent')).toBeNull();
+    TestBed.inject(ReaderSaveEvents).readerSaved.next({
+      pieceId: 'humoresque',
+      lastPage: 2,
+      updatedAt: '2026-12-26T10:00:00Z',
+    });
+    await render();
+    expect(list.querySelector('.recent')).not.toBeNull();
+    expect(rows[1].offsetTop - list.scrollTop).toBe(14);
+  });
+
   it('forgets the library address when signing out', async () => {
     const { fixture, api } = await setup({ q: 'bach' });
     sessionStorage.setItem('noted.libraryQuery', JSON.stringify({ q: 'bach' }));
@@ -250,4 +224,25 @@ describe('LibraryComponent address and keys', () => {
     expect(replace).toHaveBeenCalledWith('/');
     location.mockRestore();
   });
+});
+
+it('anchors the list to the same piece when rows wrap or Recent changes on return', () => {
+  const list = document.createElement('main');
+  const rows = ['one', 'two', 'three'].map((id, i) => {
+    const row = document.createElement('article');
+    row.className = 'piece-row';
+    row.dataset['row'] = id;
+    Object.defineProperty(row, 'offsetTop', { configurable: true, value: 80 + i * 56 });
+    list.append(row);
+    return row;
+  });
+  list.scrollTop = 120;
+  const saved = listPosition(list);
+  expect(saved).toEqual({ id: 'two', offset: 16, top: 120 });
+  Object.defineProperty(rows[1], 'offsetTop', { value: 230 });
+  restorePosition(list, saved);
+  expect(list.scrollTop).toBe(214);
+  rows[1].remove();
+  restorePosition(list, saved);
+  expect(list.scrollTop).toBe(120);
 });

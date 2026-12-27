@@ -104,7 +104,6 @@ export function readerApi(state: ReaderState) {
   return {
     piece: () => of({ pdf: { checksumSha256: state.pdfChecksumSha256, contentUrl: '/pdf' } }),
     readerState: () => of(state),
-    recordPractice: vi.fn(() => of(true)),
     saveReaderState: vi.fn((_id: string, saved: ReaderState) => of(saved)),
   };
 }

@@ -5,7 +5,6 @@ import {
   afterNextRender,
   afterRenderEffect,
   computed,
-  HostListener,
   Injectable,
   inject,
   signal,
@@ -15,29 +14,16 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, ROUTER_OUTLET_DATA } from '@angular/router';
-import { DetailsComponent } from './recital/details.component';
-import { PosterComponent } from './recital/poster.component';
-import { RewardComponent } from './recital/reward.component';
-import { PaintingCanvas } from './recital/painting-canvas';
-import { RingsComponent } from './recital/rings.component';
 
+import { ListPosition, listPosition, restorePosition } from './library-dom';
 import { MatchPartsPipe } from './match-parts.pipe';
-import {
-  LucideUser,
-  LucideDownload,
-  LucideFileText,
-  LucidePlus,
-  LucideTrash2,
-  LucideX,
-} from '@lucide/angular';
+import { LucideDownload, LucideFileText, LucideTrash2, LucideX } from '@lucide/angular';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { clearLibraryParams } from '../../core/library-address';
 import {
-  LibrarySort,
   ImportDraft,
   MAX_PREPARED_PAGES,
-  PIECE_STATUSES,
   Piece,
   PieceInput,
   PieceSummary,
@@ -50,38 +36,30 @@ import { SuggestionsComponent } from '../suggestions/suggestions.component';
 import { LibraryAccountComponent } from './library-account.component';
 import { LibraryListItemComponent } from './library-list-item.component';
 import { LibraryToolbarComponent } from './library-toolbar.component';
+import { LibraryIconComponent } from './library-icon.component';
 import { LibraryStore } from './library.store';
-import { listeningUrlError, composerSurname } from './library.utils';
+import { listeningUrlError } from './library.utils';
 
-/** The details form always carries a status and aliases, unlike an import draft's metadata. */
 type PieceForm = Required<PieceInput>;
 
 @Injectable({ providedIn: 'root' })
 class LibraryPosition {
-  top = 0;
+  saved?: ListPosition;
 }
 
 @Component({
   selector: 'app-library',
   imports: [
-    DetailsComponent,
-    PosterComponent,
-    RewardComponent,
-    PaintingCanvas,
-    RingsComponent,
+    LibraryIconComponent,
     MatchPartsPipe,
-    LucideUser,
-
     SuggestionsComponent,
     ComposerFieldComponent,
-
     LibraryToolbarComponent,
     LibraryListItemComponent,
     LibraryAccountComponent,
     FormsModule,
     LucideDownload,
     LucideFileText,
-    LucidePlus,
     LucideTrash2,
     LucideX,
   ],
@@ -101,82 +79,63 @@ export class LibraryComponent {
   private readonly changes = inject(ChangeDetectorRef);
   private readonly accountPanel = viewChild(LibraryAccountComponent);
   private readonly editor = viewChild<ElementRef<HTMLDialogElement>>('editor');
+  // The list API returns open drafts newest first, without individual source types.
   protected readonly drafts = signal<ImportDraft[]>([]);
   protected readonly saving = signal(false);
   protected readonly maxPreparedPages = MAX_PREPARED_PAGES;
 
-  protected readonly sorts = [
-    { value: 'composer', label: 'Composers' },
-    { value: 'title', label: 'Titles' },
-    { value: 'recent', label: 'Last played' },
-  ] as const;
-  protected readonly tabs = [
-    { value: 'all', label: 'All' },
-    { value: 'learning', label: 'Learning' },
-    { value: 'favorites', label: 'Favorites' },
-    { value: 'shelved', label: 'Shelved' },
-  ] as const;
-  protected recentCaption(piece: PieceSummary) {
-    const name = composerSurname(piece.composer) || 'Composer unknown';
-    return piece.lastPage && piece.pdf && piece.pdf.pageCount > 1
-      ? name + ', page ' + piece.lastPage + ' of ' + piece.pdf.pageCount
-      : name;
-  }
   private readonly position = inject(LibraryPosition);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
-  private readonly width = signal(window.innerWidth);
-  private readonly height = signal(window.innerHeight);
-  private readonly headerHeight = signal(128);
-  protected readonly available = computed(() => {
-    const width = this.width();
-    const poster = width > 900 ? Math.max(330, Math.min(430, width * 0.31)) : 0;
-    return width - poster - (width <= 700 ? 56 : 90);
-  });
-  protected readonly columns = computed(() =>
-    this.available() > 840 ? 3 : this.available() > 560 ? 2 : 1,
-  );
-  protected readonly recentLimit = computed(() =>
-    this.width() <= 700 ? 6 : Math.max(3, Math.min(5, Math.floor((this.available() + 18) / 150))),
-  );
-  protected readonly recents = computed(() => this.store.recents().slice(0, this.recentLimit()));
-  protected readonly byComposer = computed(() => this.searching() || this.sort() === 'composer');
+  private anchor: ListPosition = { top: 0 };
+  private listWidth = 0;
+  private readonly indexHeight = signal(0);
+  protected readonly currentLetter = signal('');
   protected readonly letters = computed(() => {
-    if (this.searching() || this.sort() === 'recent' || this.visible().length <= 24) return [];
+    if (!this.store.browsing() || this.visible().length <= 24) return [];
     const letters = [...new Set(this.store.groups().map((group) => group.letter))];
-    return letters.length * 22 <= this.height() - this.headerHeight() - 16 ? letters : [];
+    return letters.length * 22 <= this.indexHeight() ? letters : [];
   });
-  protected jump(letter: string) {
-    const target = Array.from(
-      this.host.nativeElement.querySelectorAll<HTMLElement>('[data-letter]'),
-    ).find((el) => el.dataset['letter'] === letter);
-    target?.scrollIntoView({ block: 'start' });
-  }
-  protected drag(event: PointerEvent) {
-    if (event.type === 'pointerdown')
-      (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-    if (!event.buttons) return;
-    const strip = event.currentTarget as HTMLElement;
-    const rect = strip.getBoundingClientRect();
-    const index = Math.floor(((event.clientY - rect.top) / rect.height) * this.letters().length);
-    const letter = this.letters()[index];
-    if (letter) this.jump(letter);
-  }
-  @HostListener('document:visibilitychange')
-  @HostListener('window:focus')
-  refreshDay() {
-    this.store.refreshDay();
-  }
-  protected span(count: number) {
-    return this.byComposer() && !this.searching()
-      ? Math.min(count, this.columns())
-      : this.columns();
+
+  protected jump(letter: string, event?: MouseEvent) {
+    const list = this.scroller()?.nativeElement;
+    if (!list) return;
+    const target = Array.from(list.querySelectorAll<HTMLElement>('[data-letter]')).find(
+      (el) => el.dataset['letter'] === letter,
+    );
+    if (!target) return;
+    list.scrollTop = target.offsetTop;
+    if (event?.detail === 0)
+      target.querySelector<HTMLElement>('.open-piece')?.focus({ preventScroll: true });
   }
 
-  protected readonly pieceStatuses = PIECE_STATUSES;
+  protected drag(event: PointerEvent) {
+    const strip = event.currentTarget as HTMLElement;
+    if (event.type === 'pointerdown') strip.setPointerCapture(event.pointerId);
+    if (!strip.hasPointerCapture(event.pointerId)) return;
+    const letter = document.elementFromPoint(event.clientX, event.clientY)?.closest('button');
+    if (letter && strip.contains(letter)) this.jump(letter.textContent.trim());
+  }
+
+  protected onScroll() {
+    const list = this.scroller()?.nativeElement;
+    if (!list || this.listWidth !== list.clientWidth) return;
+    this.anchor = listPosition(list);
+    this.trackLetter();
+  }
+
+  private trackLetter() {
+    const list = this.scroller()?.nativeElement;
+    if (!list || !this.letters().length) return;
+    let current = this.letters()[0];
+    for (const group of list.querySelectorAll<HTMLElement>('[data-letter]')) {
+      if (group.offsetTop > list.scrollTop + 8) break;
+      current = group.dataset['letter']!;
+    }
+    this.currentLetter.set(current);
+  }
+
   protected readonly query = this.store.query;
   protected readonly filter = this.store.filter;
-  protected readonly sort = this.store.sort;
   protected readonly searching = this.store.searching;
   protected readonly visible = this.store.visible;
   protected readonly loading = this.store.loading;
@@ -191,28 +150,39 @@ export class LibraryComponent {
 
   constructor() {
     afterNextRender(() => {
-      const host = this.host.nativeElement;
+      const list = this.scroller()!.nativeElement;
       if (typeof ResizeObserver === 'undefined') return;
-      const header = host.querySelector('header')!;
-      const resize = () => {
-        this.width.set(host.clientWidth);
-        this.height.set(host.clientHeight);
-        this.headerHeight.set(header.clientHeight);
-      };
-      this.observer = new ResizeObserver(resize);
-      this.observer.observe(host);
-      this.observer.observe(header);
-      resize();
+      this.observer = new ResizeObserver(() => {
+        const bottom = parseFloat(getComputedStyle(list).paddingBottom);
+        // List padding includes 32px and the device's bottom safe area.
+        this.indexHeight.set(list.clientHeight - bottom + 32 - 16);
+        this.listWidth = list.clientWidth;
+        restorePosition(list, this.anchor);
+        this.trackLetter();
+      });
+      this.observer.observe(list);
+      this.observer.observe(list.querySelector('.results')!);
     });
     let previous = '';
     afterRenderEffect(() => {
       const scroller = this.scroller()?.nativeElement;
       if (!scroller || this.loading()) return;
-      const key = JSON.stringify([this.query(), this.filter(), this.sort()]);
-      if (key === previous) return;
-      scroller.scrollTop = !previous ? this.position.top : 0;
-      this.position.top = 0;
-      previous = key;
+      const key = JSON.stringify([this.query(), this.filter()]);
+      if (key !== previous) {
+        this.anchor = (!previous && this.position.saved) || { top: 0 };
+        this.position.saved = undefined;
+        restorePosition(scroller, this.anchor);
+        previous = key;
+      }
+      // Both sections can change height after the pieces load. Track each
+      // independently so a late reader save also preserves the visible row.
+      if (this.store.browsing()) {
+        const drafts = this.drafts();
+        const recent = this.store.recents();
+        if ((drafts.length || recent.length) && this.anchor.id)
+          restorePosition(scroller, this.anchor);
+      }
+      this.trackLetter();
     });
 
     afterNextRender(() => {
@@ -229,10 +199,6 @@ export class LibraryComponent {
   /** Loads the whole library from the server: on opening, and after a save or delete. */
   load(): Promise<void> {
     return this.store.load();
-  }
-
-  chooseSort(sort: LibrarySort): Promise<void> {
-    return this.store.chooseSort(sort);
   }
 
   protected openAccount(): void {
@@ -275,10 +241,12 @@ export class LibraryComponent {
     await this.beginImport(saved);
   }
 
-  async beginImport(piece?: Piece): Promise<void> {
+  async beginImport(piece?: Piece, query = ''): Promise<void> {
     try {
       const draft = await firstValueFrom(this.api.createImport(piece?.id));
-      await this.router.navigate(['/prepare', draft.id], { queryParams: { source: 'all' } });
+      await this.router.navigate(['/prepare', draft.id], {
+        queryParams: query ? { source: 'imslp', q: query } : { source: 'all' },
+      });
     } catch (error) {
       this.error.set(errorMessage(error));
     }
@@ -330,7 +298,8 @@ export class LibraryComponent {
 
   openPiece(piece: PieceSummary): void {
     if (piece.pdf) {
-      this.position.top = this.scroller()?.nativeElement.scrollTop ?? 0;
+      const list = this.scroller()?.nativeElement;
+      if (list) this.position.saved = listPosition(list);
       void this.router.navigate(['/reader', piece.id]);
     } else {
       void this.openEdit(piece);
@@ -345,6 +314,11 @@ export class LibraryComponent {
     return this.store
       .allPieces()
       .find((piece) => piece.id !== this.editing?.id && fold(piece.title.trim()) === title);
+  }
+
+  protected savedListeningUrl(): string {
+    const url = this.editing?.listeningUrl.trim() ?? '';
+    return listeningUrlError(url) ? '' : url;
   }
 
   protected listeningUrlValidationError(): string {
@@ -402,7 +376,6 @@ function pieceForm(piece?: Piece | null): PieceForm {
     title: piece?.title ?? '',
     composer: piece?.composer ?? '',
     favorite: piece?.favorite ?? false,
-    status: piece?.status ?? 'playing',
     sourceUrl: piece?.sourceUrl ?? '',
     listeningUrl: piece?.listeningUrl ?? '',
     notes: piece?.notes ?? '',

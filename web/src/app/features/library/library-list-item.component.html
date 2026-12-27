@@ -1,54 +1,45 @@
-<article
-  class="piece-row"
-  [class.top]="top()"
-  [attr.data-row]="piece().id"
-  [class.ready]="state()?.ready"
->
-  <button
-    class="open-piece"
-    [attr.aria-label]="label()"
-    (click)="opened.emit(piece())"
-    (keydown)="rowKey($event)"
-  >
-    <app-rings [value]="state()?.rings ?? 0" />
-    <span class="copy">
-      <strong>
-        @for (part of piece().title | matchParts: query(); track $index) {
+<article class="piece-row" [attr.data-row]="piece().id">
+  <button class="open-piece" (click)="opened.emit(piece())" (keydown)="rowKey($event)">
+    <span class="sr-only">{{ piece().pdf ? 'Play' : 'Edit' }}</span>
+    <strong>
+      @for (part of piece().title | matchParts: query(); track $index) {
+        @if (part.mark) {
+          <mark>{{ part.text }}</mark>
+        } @else {
+          <span>{{ part.text }}</span>
+        }
+      }
+    </strong>
+    @if (subtitle(); as sub) {
+      <small>
+        @for (part of sub | matchParts: query(); track $index) {
           @if (part.mark) {
             <mark>{{ part.text }}</mark>
           } @else {
             <span>{{ part.text }}</span>
           }
         }
-        @if (piece().favorite) {
-          <svg lucideHeart aria-label="Favorite"></svg>
-        }
-      </strong>
-      @if (subtitle(); as sub) {
-        <small>
-          @for (part of sub | matchParts: query(); track $index) {
-            @if (part.mark) {
-              <mark>{{ part.text }}</mark>
-            } @else {
-              <span>{{ part.text }}</span>
-            }
-          }
-        </small>
-      }
-      @if (!piece().pdf) {
-        <small>No PDF yet</small>
-      }
-      @if (state()?.text; as text) {
-        <small class="readiness">{{ text }}</small>
-      }
-    </span>
+      </small>
+    }
+    @if (!piece().pdf) {
+      <small>No PDF yet</small>
+    }
+    <span class="sr-only">{{ piece().composer }}</span>
   </button>
   <button
-    class="more"
-    [attr.aria-label]="'Details for ' + piece().title"
+    class="icon-button favorite"
+    [attr.aria-label]="'Favorite ' + piece().title"
+    [attr.aria-pressed]="piece().favorite"
+    (click)="store.toggleFavorite(piece())"
+  >
+    <svg appLibraryIcon="heart"></svg>
+  </button>
+  <button
+    class="icon-button edit"
+    [attr.aria-label]="'Edit details for ' + piece().title"
     aria-haspopup="dialog"
     (click)="details.emit(piece())"
   >
-    <svg lucideEllipsis></svg>
+    <svg appLibraryIcon="edit"></svg>
   </button>
 </article>

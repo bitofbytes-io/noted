@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Noted, green library prototype</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,100..900&display=swap">
+<style>
+/* Throwaway prototype. Copy the values and rules, not the structure. */
+:root{--paper:#f6f1e7;--raised:#fcfaf4;--ink:#1a1a1a;--muted:#6e6759;--faint:#736b5c;--line:#ddd6c6;--strong:#b9b09e;--green:#1e4d3b;--dark:#163b2d;--soft:#e7ede6;--danger:#a63a2e;--pad:clamp(16px,4.7vw,48px)}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--ink);font:16px/1.5 Inter,-apple-system,sans-serif;font-optical-sizing:none;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0;border-radius:0}
+a{color:inherit;text-decoration:none}
+h1,h2,p{margin:0}
+:focus-visible{outline:3px solid var(--green);outline-offset:2px}
+svg{display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.screen{height:100dvh;max-width:1100px;margin:0 auto;padding:env(safe-area-inset-top) max(var(--pad),env(safe-area-inset-right)) 0 max(var(--pad),env(safe-area-inset-left));display:flex;flex-direction:column}
+[hidden]{display:none!important}
+.mast{flex:none;min-height:84px;display:flex;align-items:center;gap:20px;border-bottom:1px solid var(--line)}
+.word{font-size:20px;font-weight:600;margin-right:auto}
+.bar{margin-right:auto}
+.screen:focus-visible,.list:focus-visible{outline:0}
+.account{min-height:44px;color:var(--muted);font-size:15px;font-weight:500}
+.pill{min-height:48px;padding:0 22px;border-radius:999px;background:var(--green);color:#fff;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
+.box{min-height:44px;padding:0 18px;border:1px solid var(--ink);font-weight:500;display:inline-flex;align-items:center;white-space:nowrap}
+.big{flex:none;margin:38px 0 20px;font-size:clamp(42px,6.7vw,68px);line-height:1;font-weight:550}
+.find{flex:none;display:flex;align-items:flex-end;gap:24px;padding-bottom:34px}
+.search{flex:1;min-width:0;height:58px;display:flex;align-items:center;gap:14px;border-bottom:1px solid var(--strong)}
+.search:focus-within,.search.on{border-color:var(--ink)}
+.search svg{flex:none;color:var(--muted)}
+.search input{flex:1;min-width:0;height:56px;border:0;outline:0;background:none;font-size:22px;appearance:none}
+.search input::placeholder{color:var(--faint);opacity:1}
+.search input::-webkit-search-cancel-button{display:none}
+.favs{height:48px;padding:0 20px;border:1px solid var(--strong);border-radius:999px;font-weight:600;display:inline-flex;align-items:center;gap:8px}
+.favs[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#fff}
+.favs svg{display:none}
+.body{flex:1;min-height:0;display:flex;border-top:1.5px solid var(--ink)}
+.list{flex:1;min-width:0;overflow:hidden auto;position:relative;scrollbar-width:none;padding-bottom:calc(32px + env(safe-area-inset-bottom))}
+.list::-webkit-scrollbar{display:none}
+.group{display:flex;border-bottom:1px solid var(--line)}
+.group>h2{flex:none;width:176px;padding:20px 12px 0 0;font-size:19px;line-height:24px;font-weight:600;overflow-wrap:anywhere}
+.rows{flex:1;min-width:0;padding:4px 0}
+.row{min-height:56px;display:flex;align-items:center;gap:4px}
+.open{flex:1;min-width:0;min-height:56px;padding:8px;text-align:left;display:flex;flex-wrap:wrap;align-items:baseline;align-content:center;gap:0 16px}
+.open b{font-size:20px;line-height:1.3;font-weight:600}
+.open small{font-size:15px;color:var(--muted)}
+.icon{flex:none;width:44px;height:44px;display:grid;place-items:center;color:var(--muted)}
+.icon[aria-pressed=true]{color:var(--green)}.icon[aria-pressed=true] svg{fill:currentColor}
+mark{background:none;color:inherit;text-decoration:underline 2px var(--green);text-underline-offset:4px}
+.recent>h2{color:var(--green);padding-top:16px}
+.tiles{flex:1;min-width:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 8px;padding:6px 0}
+.tile{min-height:58px;padding:8px;text-align:left;font-weight:600;line-height:1.25;align-content:center}
+.tile small{display:block;font-size:14px;font-weight:400;color:var(--muted)}
+.unfinished .rows{display:flex;flex-direction:column;justify-content:center}
+.unfinished .box{margin:0 10px 0 auto}
+.letters{flex:none;width:40px;margin-right:calc(-1*min(20px,var(--pad)*.4));padding:8px 0 calc(8px + env(safe-area-inset-bottom));display:flex;flex-direction:column;touch-action:none}
+.letters button{flex:1 1 0;min-height:22px;max-height:77px;display:grid;place-items:center;font-size:17px;font-weight:600;color:var(--green)}
+.letters span{width:min(36px,100%);aspect-ratio:1;max-height:100%;border-radius:50%;display:grid;place-items:center}
+.letters [aria-current] span{background:var(--green);color:#fff}
+.imslp{min-height:72px;display:flex;align-items:center;gap:14px;font-size:18px;font-weight:600;color:var(--green);text-align:left}
+.none{padding:32px 0 8px;font-size:18px;color:var(--muted)}
+/* Add, and naming the piece */
+.page{overflow:hidden auto;display:block}
+.page h1{margin:48px 0 32px;font-size:clamp(34px,4.7vw,48px);line-height:1.1;font-weight:600}
+.choices{border-top:1.5px solid var(--ink)}
+.choice{width:100%;min-height:140px;padding:20px 12px;display:flex;align-items:center;gap:28px;text-align:left;border-bottom:1px solid var(--line)}
+.leaf{flex:none;width:72px;height:96px;border:1px solid var(--strong);background:#fff;color:var(--green);display:grid;place-items:center}
+.choice>span:nth-child(2){flex:1;min-width:0}
+.choice b{display:block;font-size:clamp(21px,2.7vw,27px);line-height:1.25;font-weight:600}
+.choice small{display:block;padding-top:4px;font-size:clamp(16px,1.8vw,18px);line-height:1.45;color:var(--muted)}
+.choice>svg{flex:none;color:var(--green)}
+.sub{margin-top:44px;font-size:22px;font-weight:600}
+.draft{margin-top:12px;min-height:80px;padding:12px;border:solid var(--line);border-width:1px 0;display:flex;align-items:center;gap:18px;font-size:20px;font-weight:600}
+.draft small{display:block;font-size:15px;font-weight:400;color:var(--muted)}.draft .box{margin-left:auto;font-size:16px}
+.quiet{min-height:44px;margin-top:24px;color:var(--muted);font-weight:500}
+.name{border-top:1.5px solid var(--ink);padding:32px 0 48px;display:grid;grid-template-columns:minmax(0,500fr) minmax(280px,384fr);gap:44px}
+.sheet{width:100%;aspect-ratio:1/1.414;border:1px solid var(--strong);background:#fff}
+.under{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:16px;font-size:17px;color:var(--muted)}.under .box{color:var(--ink);font-size:16px}
+form{display:flex;flex-direction:column;gap:24px}
+.field{display:grid;gap:8px;font-weight:600}
+.field input{width:100%;height:60px;padding:0 16px;border:1px solid var(--strong);border-radius:0;background:var(--raised);font-size:21px;font-weight:400}
+.check{display:flex;align-items:center;gap:12px;min-height:44px;font-size:17px}.check input{width:24px;height:24px;margin:0;accent-color:var(--green)}
+summary{min-height:44px;display:flex;align-items:center;font-size:17px;font-weight:500;color:var(--muted);cursor:pointer}
+form .pill{min-height:64px;font-size:20px}
+.link{min-height:48px;font-size:17px;font-weight:600;color:var(--green)}
+.link.danger{color:var(--danger);font-weight:500}
+@media (hover:hover){.row:hover,.tile:hover,.choice:hover{background:var(--soft)}.pill:hover{background:var(--dark)}.icon:hover{color:var(--green)}}
+/* Short or narrow: no big title. Wide enough, everything sits on one line. */
+@media (max-height:999px),(max-width:699px){.big{display:none}.find{padding-bottom:16px;padding-top:12px}.search{height:52px}.search input{height:50px;font-size:20px}.page h1{margin:28px 0 20px}}
+@media (max-height:999px) and (min-width:760px){
+ #library{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) auto;column-gap:20px}
+ #library .mast{display:contents}
+ #library .mast,#library .find{border:0}
+ #library .bar{grid-area:1/1;margin:0;display:flex;align-items:center;gap:24px;min-height:76px}
+ #library .word{margin:0}
+ #library .find{flex:1;align-items:center;padding:0}
+ #library .acts{grid-area:1/2}
+ #library .body{grid-area:2/1/3/3}
+}
+.acts{display:flex;align-items:center;gap:20px}
+@media (max-width:699px){.mast{min-height:68px}.acts{gap:14px}.group>h2{width:128px;font-size:17px}.name{grid-template-columns:1fr;gap:28px}.name .art{order:2}.sheet{max-width:420px}}
+@media (max-width:559px){
+ .pill{padding:0 18px}
+ .favs{width:48px;padding:0;justify-content:center}.favs span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.favs svg{display:block}
+ .find{gap:14px}
+ .group:not(.recent){display:block}.group>h2,.group:not(.recent)>h2{width:auto;padding:14px 0 0}
+ .recent{display:block}.recent>h2{padding-top:12px}
+ .tiles{display:flex;overflow:auto hidden;scrollbar-width:none;margin:0 -8px}.tile{flex:none;width:156px}
+ .open{padding:8px 4px 8px 0;display:block}.open b,.open small{display:block}.open b{font-size:19px}
+ .letters{width:30px}.letters button{font-size:14px}.letters span{width:26px}
+ .choice{gap:16px;padding:16px 0;min-height:112px}.leaf{width:54px;height:72px}
+}
+</style>
+</head>
+<body>
+<div class="screen" id="library"></div>
+<div class="screen page" id="add" hidden>
+  <header class="mast"><a class="word" href="#">Noted</a><a class="box" href="#">Cancel</a></header>
+  <h1>Add a piece</h1>
+  <div class="choices" id="choices"></div>
+  <h2 class="sub">Not finished yet</h2>
+  <div class="draft"><span>Le Coucou<small>3 photos</small></span><a class="box" href="#name">Finish it</a></div>
+  <button class="quiet">Add details without a PDF</button>
+</div>
+<div class="screen page" id="name" hidden>
+  <header class="mast"><a class="word" href="#">Noted</a><a class="box" href="#">Finish later</a></header>
+  <h1>What is it?</h1>
+  <div class="name">
+    <div class="art"><svg class="sheet" id="sheet" viewBox="0 0 500 707" stroke="#1a1a1a" aria-label="Placeholder for the first page"></svg>
+      <div class="under">2 pages<button class="box">Edit pages</button></div></div>
+    <form onsubmit="return false">
+      <label class="field">Title<input value="Waltz in A-flat"></label>
+      <label class="field">Composer<input value="Johannes Brahms"></label>
+      <label class="check"><input type="checkbox">Favorite</label>
+      <details><summary>More details</summary></details>
+      <a class="pill" href="#">Save and play</a>
+      <button class="link">Just save</button>
+      <button class="link danger">Discard</button>
+    </form>
+  </div>
+</div>
+<script>
+const LIB = [["J. S. Bach",[["French Suite No. 5 in G","BWV 816"],["Invention No. 1 in C","BWV 772"],["Invention No. 13 in A minor","BWV 784"],["Italian Concerto","BWV 971"],["Jesu, Joy of Man’s Desiring","BWV 147"],["Prelude in C","BWV 846"]]],["Ludwig van Beethoven",[["Für Elise","WoO 59"],["Moonlight Sonata","Op. 27 No. 2"],["Pathétique Sonata","Op. 13"],["Sonata No. 1 in F minor","Op. 2 No. 1"]]],["Johannes Brahms",[["Intermezzo in A","Op. 118 No. 2"],["Intermezzo in E-flat","Op. 117 No. 1"]]],["Friedrich Burgmüller",[["Arabesque","Op. 100 No. 2"],["Ballade","Op. 100 No. 15"]]],["Frédéric Chopin",[["Ballade No. 1 in G minor","Op. 23"],["Fantaisie-Impromptu","Op. 66"],["Mazurka in A minor","Op. 17 No. 4"],["Nocturne in C♯ minor","Op. posth."],["Nocturne in E-flat","Op. 9 No. 2"],["Prelude in A","Op. 28 No. 7"],["Prelude in B minor","Op. 28 No. 6"],["Prelude in E minor","Op. 28 No. 4"],["Raindrop Prelude","Op. 28 No. 15"],["Waltz in A minor","B. 150"],["Waltz in C♯ minor","Op. 64 No. 2"]]],["Muzio Clementi",[["Sonatina in C","Op. 36 No. 1"]]],["Claude Debussy",[["Arabesque No. 1","L. 66"],["Clair de lune","L. 75"],["Golliwogg’s Cakewalk","L. 113"],["Rêverie","L. 68"],["The Girl with the Flaxen Hair","L. 117"]]],["Gabriel Fauré",[["Pavane","Op. 50"],["Sicilienne","Op. 78"]]],["John Field",[["Nocturne No. 5 in B-flat","H. 37"]]],["Edvard Grieg",[["Arietta","Op. 12 No. 1"],["Morning Mood","Op. 46 No. 1"]]],["G. F. Handel",[["Sarabande in D minor","HWV 437"]]],["Joseph Haydn",[["Sonata in C","Hob. XVI:50"]]],["Scott Joplin",[["Maple Leaf Rag","1899"],["Solace","1909"],["The Entertainer","1902"]]],["Franz Liszt",[["Consolation No. 3","S. 172"],["Liebestraum No. 3","S. 541"]]],["Edward MacDowell",[["To a Wild Rose","Op. 51 No. 1"]]],["Felix Mendelssohn",[["Venetian Boat Song","Op. 30 No. 6"]]],["W. A. Mozart",[["Fantasia in D minor","K. 397"],["Rondo alla Turca","K. 331"],["Sonata in C","K. 545"],["Theme from Sonata in A","K. 331"]]],["Modest Mussorgsky",[["Promenade","Pictures"]]],["Sergei Rachmaninoff",[["Prelude in C♯ minor","Op. 3 No. 2"]]],["Maurice Ravel",[["Pavane pour une infante défunte","M. 19"]]],["Erik Satie",[["Gnossienne No. 1","1890"],["Gymnopédie No. 1","1888"],["Gymnopédie No. 3","1888"],["Je te veux","1903"]]],["Domenico Scarlatti",[["Sonata in D minor","K. 9"],["Sonata in E","K. 380"]]],["Franz Schubert",[["Impromptu in A-flat","Op. 90 No. 4"],["Impromptu in G-flat","Op. 90 No. 3"],["Moment musical No. 3","D. 780"]]],["Robert Schumann",[["Of Foreign Lands and Peoples","Op. 15 No. 1"],["The Wild Horseman","Op. 68 No. 8"],["Träumerei","Op. 15 No. 7"]]],["Alexander Scriabin",[["Étude in C♯ minor","Op. 2 No. 1"]]],["P. I. Tchaikovsky",[["Barcarolle (June)","Op. 37a No. 6"],["Old French Song","Op. 39 No. 16"]]]];
+const favs = new Set(["Für Elise", "Clair de lune", "Raindrop Prelude", "Gymnopédie No. 1", "Träumerei", "Moonlight Sonata", "Prelude in C"]);
+const I = { search:'<circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L21 21"/>', heart:'<path d="M12 20.500C5 15.500 2.800 12 2.800 8.800A5 5 0 0 1 12 6.200a5 5 0 0 1 9.200 2.600c0 3.200-2.200 6.700-9.200 11.700z"/>', pencil:'<path d="M4 20l1-4.500L16.500 4a2.100 2.100 0 0 1 3 0l.5.5a2.100 2.100 0 0 1 0 3L8.500 19zM14.500 6l3.500 3.500"/>', plus:'<path d="M12 5v14M5 12h14"/>', globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5.500 5 12.500 0 18c-5-5.500-5-12.500 0-18"/>', camera:'<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.500"/>', file:'<path d="M6 3h8l4 4v14H6zM14 3v4h4"/>', next:'<path d="M9 5l7 7-7 7"/>' };
+const icon = (n, s = 21) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+const esc = (t) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const fold = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const surname = (c) => c.split(' ').pop();
+const $ = (s, r = document) => r.querySelector(s);
+let q = new URLSearchParams(location.search).get('q') || '', only = new URLSearchParams(location.search).has('fav'), draft = new URLSearchParams(location.search).has('draft');
+const mark = (t) => { const words = fold(q).split(/\s+/).filter(Boolean); for (const w of words) { const at = fold(t).indexOf(w); if (at >= 0 && fold(t).length === t.length) return esc(t.slice(0, at)) + '<mark>' + esc(t.slice(at, at + w.length)) + '</mark>' + esc(t.slice(at + w.length)); } return esc(t); };
+$('#library').innerHTML = `<div class="mast"><div class="bar"><a class="word" href="#">Noted</a></div><div class="acts"><button class="account">Daniel</button><a class="pill" href="#add">${icon('plus', 18)}Add piece</a></div></div><h1 class="big">Library</h1>
+  <div class="find"><label class="search">${icon('search', 24)}<input type="search" placeholder="Search title or composer" aria-label="Search title or composer"></label><button class="favs" aria-label="Favorites">${icon('heart', 22)}<span>Favorites</span></button></div>
+  <div class="body"><main class="list"></main><nav class="letters" aria-label="Jump to a composer's letter"></nav></div>`;
+const wide = matchMedia('(max-height:999px) and (min-width:760px)');
+const place = () => { const find = $('.find'); wide.matches ? $('.bar').append(find) : $('.big').after(find); };
+wide.addEventListener('change', place); place();
+const list = $('.list'), nav = $('.letters'), input = $('.search input');
+function draw() {
+  const typed = !!q.trim(), home = !typed && !only, words = fold(q).split(/\s+/).filter(Boolean);
+  $('.search').classList.toggle('on', typed); $('.favs').setAttribute('aria-pressed', only);
+  const groups = LIB.map(([c, p]) => [c, p.filter(([t, k]) => (!only || favs.has(t)) && words.every((w) => fold(c + ' ' + t + ' ' + k).includes(w)))]).filter(([, p]) => p.length);
+  const head = (c) => { const s = surname(c); const full = words.some((w) => fold(c).includes(w)) && !words.some((w) => fold(s).includes(w)); return mark(full ? c : s); };
+  list.innerHTML = (home && draft ? `<section class="group unfinished"><h2>Not finished</h2><div class="rows"><div class="row"><a class="open" href="#name"><b>Le Coucou</b><small>3 photos</small></a><a class="box" href="#name">Finish it</a></div></div></section>` : '')
+    + (home ? `<section class="group recent"><h2>Recent</h2><div class="tiles">${[['Für Elise', 'Beethoven'], ['Clair de lune', 'Debussy'], ['Raindrop Prelude', 'Chopin']].map(([t, c]) => `<button class="tile">${t}<small>${c}</small></button>`).join('')}</div></section>` : '')
+    + groups.map(([c, p]) => `<section class="group" data-letter="${surname(c)[0]}"><h2>${head(c)}</h2><div class="rows">${p.map(([t, k]) => `<div class="row"><button class="open"><b>${mark(t)}</b><small>${mark(k)}</small></button><button class="icon" data-fav="${esc(t)}" aria-label="Favorite ${esc(t)}" aria-pressed="${favs.has(t)}">${icon('heart')}</button><button class="icon" aria-label="Edit ${esc(t)}">${icon('pencil', 20)}</button></div>`).join('')}</div></section>`).join('')
+    + (typed ? `${groups.length ? '' : '<p class="none">Nothing in your library matches.</p>'}<a class="imslp" href="#add">${icon('globe', 24)}<span>Look for “${esc(q.trim())}” on IMSLP</span></a>` : '');
+  const letters = home ? [...new Set(LIB.map(([c]) => surname(c)[0]))] : [];
+  nav.hidden = !letters.length || nav.parentElement.clientHeight < letters.length * 22 + 16;
+  nav.innerHTML = letters.map((l) => `<button data-l="${l}"><span>${l}</span></button>`).join('');
+  list.scrollTop = 0; track();
+}
+function track() { const above = [...list.querySelectorAll('[data-letter]')].filter((s) => s.offsetTop <= list.scrollTop + 8).pop(); const l = above ? above.dataset.letter : nav.firstElementChild?.dataset.l; nav.querySelectorAll('button').forEach((b) => b.dataset.l === l ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current')); }
+list.addEventListener('scroll', track);
+nav.addEventListener('pointermove', (e) => { if (e.buttons) document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-l]')?.click(); });
+document.addEventListener('click', (e) => { const l = e.target.closest('[data-l]'), f = e.target.closest('[data-fav]'); if (l) { const s = $(`[data-letter="${l.dataset.l}"]`); list.scrollTop = s.offsetTop; } if (f) { const t = f.dataset.fav; favs.has(t) ? favs.delete(t) : favs.add(t); if (only) draw(); else f.setAttribute('aria-pressed', favs.has(t)); } if (e.target.closest('.favs')) { only = !only; draw(); } });
+input.value = q; input.addEventListener('input', () => { q = input.value; draw(); });
+$('#choices').innerHTML = [['camera', 'Photograph your book', 'One photo per page. You trim the edges next.'], ['file', 'Choose a PDF', 'From Files, or drop one anywhere on this page.'], ['globe', 'Find it on IMSLP', 'Pick an edition there, then add it here.']].map(([i, a, b], n) => `<a class="choice" href="${n < 2 ? '#name' : '#add'}"><span class="leaf">${icon(i, 34)}</span><span><b>${a}</b><small>${b}</small></span>${icon('next', 28)}</a>`).join('');
+{ let d = ''; for (let s = 0; s < 5; s++) for (const o of [0, 52]) { for (let i = 0; i < 5; i++) d += `M40 ${96 + s * 118 + o + i * 7}H460`; if (!o) for (let b = 0; b < 5; b++) d += `M${40 + b * 105} ${96 + s * 118}v80`; } $('#sheet').innerHTML = `<path stroke-width="1" d="${d}"/><path stroke-width="6" d="M190 48H310"/>`; }
+const show = () => { const p = location.hash.slice(1); for (const id of ['library', 'add', 'name']) $('#' + id).hidden = id !== (['add', 'name'].includes(p) ? p : 'library'); if (!$('#library').hidden) draw(); };
+addEventListener('hashchange', show); addEventListener('resize', () => draw()); show();
+</script>
+</body>
+</html>

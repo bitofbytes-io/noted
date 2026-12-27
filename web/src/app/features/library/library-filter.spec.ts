@@ -1,110 +1,89 @@
-import { of, Subject, throwError } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { Piece } from '../../core/models';
-import { libraryFixture, TestPiece, testPiece } from './library-testing';
+import { libraryFixture, testPiece } from './library-testing';
+import { draft } from '../prepare/prepare-testing';
 
-describe('LibraryComponent status and filter', () => {
-  const row = (id: string, status: Piece['status'], favorite = false) =>
-    testPiece({ id, title: `Piece ${id}`, status, favorite });
-
-  it('opens on the remembered filter and remembers a new choice from the tabs', async () => {
-    const { api, root, titles, choose } = await libraryFixture({
-      preferences: { libraryFilter: 'favorites' },
-      rows: [row('a', 'shelved', true), row('b', 'playing'), row('c', 'shelved')],
-    });
-    expect(titles()).toEqual(['Piece a']);
-    expect(root.querySelector('.filters [aria-pressed="true"]')?.textContent).toContain(
-      'Favorites',
-    );
-    await choose('filter', 'Shelved');
-    expect(titles()).toEqual(['Piece a', 'Piece c']);
-    await choose('filter', 'Shelved');
-    expect(api.savePreferences.mock.calls).toEqual([[{ libraryFilter: 'shelved' }]]);
-    expect(api.pieceSummaries).toHaveBeenCalledOnce();
-  });
-
-  it('keeps the sheet open as the piece leaves the filter', async () => {
-    const { api, details, action, titles, root } = await libraryFixture({
-      rows: [row('a', 'learning')],
-      preferences: { libraryFilter: 'learning' },
-    });
-    await details();
-    await action('Playing');
-    expect(api.updatePiece).toHaveBeenCalledWith('a', { status: 'playing' });
-    expect(titles()).toEqual([]);
-    expect(root.querySelector('.statuses [aria-pressed="true"]')?.textContent).toContain('Playing');
-  });
-  it('saves rapid status changes in order without reverting to a stale reply', async () => {
-    const { api, details, action, root, render } = await libraryFixture({
-      rows: [row('a', 'playing')],
-    });
-    const first = new Subject<TestPiece>();
-    api.updatePiece.mockReturnValueOnce(first);
-    await details();
-    await action('Learning');
-    await action('Shelved');
-    expect(api.updatePiece).toHaveBeenCalledOnce();
-    const current = () => root.querySelector('.statuses [aria-pressed="true"]')?.textContent;
-    expect(current()).toContain('Shelved');
-    first.next(row('a', 'learning'));
-    first.complete();
-    await vi.waitFor(() => expect(api.updatePiece).toHaveBeenCalledTimes(2));
+describe('Library favorites and details', () => {
+  const rows = [
+    testPiece({
+      id: 'a',
+      title: 'Etude',
+      favorite: true,
+      status: 'shelved',
+      listeningUrl: 'https://example.test/listen',
+      aliases: 'Study',
+      opus: 'Op. 4',
+    }),
+    testPiece({ id: 'b', title: 'Sonata', favorite: true }),
+    testPiece({ id: 'c', title: 'Study No. 2' }),
+  ];
+  it('combines favorites and search and removes an unfavorited row', async () => {
+    const { root, type, titles, api, toggleFavorites, render } = await libraryFixture({ rows });
+    await toggleFavorites();
+    expect(titles()).toEqual(['Etude', 'Sonata']);
+    expect(await type('study')).toEqual(['Etude']);
+    expect(root.querySelector('.open-piece small')?.textContent?.trim()).toBe('Study');
+    root.querySelector<HTMLButtonElement>('.favorite')!.click();
     await render();
-    expect(api.updatePiece.mock.calls).toEqual([
-      ['a', { status: 'learning' }],
-      ['a', { status: 'shelved' }],
-    ]);
-    expect(current()).toContain('Shelved');
+    expect(api.updatePiece).toHaveBeenCalledWith('a', { favorite: false });
+    expect(titles()).toEqual([]);
+    await toggleFavorites();
+    expect(titles()).toEqual(['Study No. 2', 'Etude']);
   });
-  it.each(['status', 'favorite', 'offline'])(
-    'preserves concurrent changes after a delayed %s response',
-    async (outcome) => {
-      const { api, details, action, root, render } = await libraryFixture({
-        rows: [row('a', 'playing')],
-      });
-      const first = new Subject<TestPiece>();
-      api.updatePiece.mockReturnValueOnce(first);
-      await details();
-      const favorite = outcome === 'favorite';
-      await action(favorite ? 'Add to favorites' : 'Learning');
-      await action(favorite ? 'Learning' : 'Add to favorites');
-      if (outcome === 'offline') first.error(new Error('offline'));
-      else first.next(row('a', favorite ? 'playing' : 'learning', favorite));
-      await render();
-      expect(root.querySelector('.statuses [aria-pressed="true"]')?.textContent).toContain(
-        outcome === 'offline' ? 'Playing' : 'Learning',
-      );
-      expect(root.querySelector('.actions')?.textContent).toContain('Remove from favorites');
-      if (outcome === 'offline')
-        expect(root.querySelector('.notice')?.textContent).toContain('Offline.');
-    },
-  );
-  it('adds and undoes today without opening the reader', async () => {
-    const recordPractice = vi.fn().mockReturnValue(of(true)),
-      undoPractice = vi.fn().mockReturnValue(of(undefined));
-    const { details, action, root } = await libraryFixture({
-      rows: [row('a', 'playing')],
-      api: { recordPractice, undoPractice },
+  it('keeps the favorite on a failed save', async () => {
+    const { root, render } = await libraryFixture({
+      rows,
+      api: { updatePiece: vi.fn().mockReturnValue(throwError(() => new Error('offline'))) },
     });
-    await details();
-    await action('I practiced');
-    await details();
-    expect(root.querySelector('.art')?.textContent).toContain('Stroke 1');
-    await action('Practiced today');
-    expect(undoPractice.mock.calls).toEqual(recordPractice.mock.calls);
-    expect(root.querySelector('.art')?.textContent).toContain('Stroke 0');
+    const heart = root.querySelector<HTMLButtonElement>('.favorite')!;
+    heart.click();
+    await render();
+    expect(heart.getAttribute('aria-pressed')).toBe('true');
+    expect(root.querySelector('[role=alert]')?.textContent).toContain('Offline');
   });
-});
-
-it('keeps a failed mark available for retry and displays the error on the sheet', async () => {
-  const recordPractice = vi.fn().mockReturnValue(throwError(() => new Error('offline')));
-  const { details, action, root } = await libraryFixture({
-    rows: [testPiece({ id: 'test', title: 'Etude' })],
-    api: { recordPractice },
+  it('opens details directly without a PDF and sends only the changed title for a shelved piece', async () => {
+    const { root, render, api, fixture } = await libraryFixture({ rows });
+    const open = root.querySelector<HTMLButtonElement>('.open-piece')!;
+    expect(open.textContent).toContain('No PDF yet');
+    open.click();
+    await render();
+    expect(root.querySelector('[name=status]')).toBeNull();
+    const link = root.querySelector<HTMLAnchorElement>('.listening-label a')!;
+    expect(link.href).toBe(rows[0].listeningUrl);
+    expect(link.rel).toContain('noopener');
+    const title = root.querySelector<HTMLInputElement>('[name=title]')!;
+    title.value = 'New title';
+    title.dispatchEvent(new Event('input'));
+    await fixture.componentInstance.save();
+    expect(api.updatePiece).toHaveBeenCalledWith('a', { title: 'New title' });
   });
-  await details();
-  await action('I practiced');
-  expect(root.querySelector('.actions [role="alert"]')?.textContent).toContain('Offline.');
-  expect(root.querySelector('.art')?.textContent).toContain('Stroke 0');
-  expect(root.querySelector('.actions')?.textContent).toContain('I practiced');
+  it('resumes drafts before the list and hides them during favorites and search', async () => {
+    const { root, type, toggleFavorites, navigate } = await libraryFixture({
+      rows,
+      api: { imports: vi.fn().mockReturnValue(of([draft])) },
+    });
+    const button = root.querySelector<HTMLButtonElement>('.draft')!;
+    expect(button.textContent).toContain('Finish it');
+    button.click();
+    expect(navigate).toHaveBeenCalledWith(['/prepare', draft.id]);
+    await toggleFavorites();
+    expect(root.querySelector('.draft')).toBeNull();
+    await toggleFavorites();
+    await type('study');
+    expect(root.querySelector('.draft')).toBeNull();
+  });
+  it('offers an IMSLP draft after both matching and empty results', async () => {
+    const { root, type, navigate, render } = await libraryFixture({
+      rows,
+      api: { createImport: vi.fn().mockReturnValue(of(draft)) },
+    });
+    await type('study');
+    expect(root.querySelector('.imslp')).not.toBeNull();
+    await type('  chorale  ');
+    root.querySelector<HTMLButtonElement>('.imslp')!.click();
+    await render();
+    expect(navigate).toHaveBeenCalledWith(['/prepare', draft.id], {
+      queryParams: { source: 'imslp', q: 'chorale' },
+    });
+  });
 });

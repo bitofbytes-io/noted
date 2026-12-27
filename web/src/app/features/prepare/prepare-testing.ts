@@ -71,7 +71,7 @@ function prepareApiMock(): PrepareApiMock {
   };
 }
 
-function prepareProviders(api: PrepareApiMock) {
+function prepareProviders(api: PrepareApiMock, params: Record<string, string> = {}) {
   return [
     provideRouter([]),
     {
@@ -79,7 +79,7 @@ function prepareProviders(api: PrepareApiMock) {
       useValue: {
         snapshot: {
           paramMap: convertToParamMap({ draftId: draft.id }),
-          queryParamMap: convertToParamMap({}),
+          queryParamMap: convertToParamMap(params),
         },
       },
     },
@@ -110,7 +110,7 @@ export async function createPrepareChild<T>(
 }
 
 /** Renders Prepare for `draft` against a mocked API; window.open is stubbed. */
-export async function createPrepareFixture(): Promise<{
+export async function createPrepareFixture(params: Record<string, string> = {}): Promise<{
   fixture: ComponentFixture<PrepareComponent>;
   store: PrepareStore;
   api: PrepareApiMock;
@@ -120,7 +120,7 @@ export async function createPrepareFixture(): Promise<{
   const api = prepareApiMock();
   await TestBed.configureTestingModule({
     imports: [PrepareComponent],
-    providers: prepareProviders(api),
+    providers: prepareProviders(api, params),
   }).compileComponents();
   const fixture = TestBed.createComponent(PrepareComponent);
   fixture.detectChanges();
