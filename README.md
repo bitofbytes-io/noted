@@ -145,6 +145,7 @@ that:
 - `GET /api/library/export` (session-authenticated ZIP of PDFs and JSON/CSV metadata)
 - `GET/POST /api/imports/`
 - `GET/PATCH/DELETE /api/imports/{draftID}/`
+- `DELETE /api/imports/{draftID}/empty/{emptyRevision}` (cancel an unchanged empty draft)
 - `POST /api/imports/{draftID}/sources`
 - `GET/HEAD /api/imports/{draftID}/sources/{assetID}`
 - `POST /api/imports/{draftID}/finalize`
@@ -193,20 +194,13 @@ directory within 2 seconds. It returns 200
 and `"error"` for each failing dependency. Error details go only to the API log.
 Point stack healthchecks and uptime monitors at `/api/ready`.
 
-## Recital library
+## Library
 
-Run migrations before starting the updated API. Migration 16 adds private
-practice dates without backfilling anything. Migration 17 sets the view
-preferences to All and Composers once. Later choices follow the user.
-The previous cover data and `PATCH /api/library/appearances` remain available
-for rollback. No score, original asset or reader state needs conversion.
-
-A successfully displayed page records the local date once per piece.
-Details also offers manual mark and undo. Use
-`PUT /api/pieces/{pieceID}/practices/{YYYY-MM-DD}` to mark and `DELETE`
-on the same path to undo. The owner-only API accepts dates within one day
-of UTC today. A new day returns 201 and a repeat returns 200.
-The summary includes the practice count, recent dates and last page when known.
+The web app requests all statuses and groups pieces by composer. Search and
+Favorites work together. The reader saves its position when you leave a score,
+which updates Recent. The API still supports stored preferences and
+`PATCH /api/library/appearances`. Leave migrations 15–17 applied, even on
+application rollback. Historical practice days remain unused in the database.
 
 ## Library export
 
@@ -218,8 +212,8 @@ learner. This endpoint does not add a frontend control.
 The archive contains `library.json` (schema version 1), `pieces.csv`, and the
 current PDF for each piece that has one. Both metadata files include every
 status, favorites, aliases, notes, source and listening URLs, timestamps, PDF
-metadata, practice dates, and the actual saved reader state. JSON represents missing PDFs and
-unsaved reader state as `null`; corresponding CSV fields are empty. No reader
+metadata and the actual saved reader state. JSON represents missing PDFs and
+unsaved reader state as `null`. Corresponding CSV fields are empty. No reader
 defaults are invented. Drafts, sets, credentials, sessions, storage keys, and
 internal download URLs are excluded.
 

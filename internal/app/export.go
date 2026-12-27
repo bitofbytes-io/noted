@@ -25,7 +25,6 @@ const exportPageSize = 100
 
 // These portability DTOs deliberately exclude storage keys and application URLs.
 type exportPiece struct {
-	PracticedOn  []string           `json:"practicedOn"`
 	Opus         string             `json:"opus"`
 	MusicKey     string             `json:"musicKey"`
 	ID           string             `json:"id"`
@@ -83,8 +82,7 @@ func (p pgExportSnapshot) page(ctx context.Context, after string) ([]exportRecor
  'sizeBytes',f.size_bytes,'checksumSha256',f.checksum_sha256,'pageCount',f.page_count,'uploadedAt',f.uploaded_at) END,
  CASE WHEN r.piece_id IS NOT NULL THEN jsonb_build_object('mode',r.mode,'lastPage',r.last_page,
  'scrollPosition',r.scroll_position,'zoom',r.zoom,'scrollSpeed',r.scroll_speed,
- 'scrollPaused',r.scroll_paused,'updatedAt',r.updated_at) END,
- ARRAY(SELECT to_char(practiced_on,'YYYY-MM-DD') FROM piece_practices WHERE piece_id=p.id ORDER BY practiced_on)
+ 'scrollPaused',r.scroll_paused,'updatedAt',r.updated_at) END
  FROM pieces p LEFT JOIN piece_pdfs f ON f.piece_id=p.id LEFT JOIN reader_states r ON r.piece_id=p.id
  WHERE p.user_id=$1 AND ($2::uuid IS NULL OR p.id>$2::uuid) ORDER BY p.id LIMIT $3`, p.owner, cursor, exportPageSize)
 	if err != nil {
@@ -96,7 +94,7 @@ func (p pgExportSnapshot) page(ctx context.Context, after string) ([]exportRecor
 		var r exportRecord
 		var pdf, state []byte
 		v := &r.piece
-		if err := rows.Scan(&v.ID, &v.Title, &v.Composer, &v.Aliases, &v.Favorite, &v.Status, &v.SourceURL, &v.ListeningURL, &v.Notes, &v.Opus, &v.MusicKey, &v.CreatedAt, &v.UpdatedAt, &r.key, &pdf, &state, &v.PracticedOn); err != nil {
+		if err := rows.Scan(&v.ID, &v.Title, &v.Composer, &v.Aliases, &v.Favorite, &v.Status, &v.SourceURL, &v.ListeningURL, &v.Notes, &v.Opus, &v.MusicKey, &v.CreatedAt, &v.UpdatedAt, &r.key, &pdf, &state); err != nil {
 			return nil, err
 		}
 		if pdf != nil {
@@ -203,12 +201,12 @@ func streamLibrary(ctx context.Context, writer io.Writer, snapshot exportSnapsho
 		return err
 	}
 	table := csv.NewWriter(csvEntry)
-	if err = table.Write([]string{"id", "title", "composer", "aliases", "favorite", "status", "sourceUrl", "listeningUrl", "notes", "createdAt", "updatedAt", "pdfPath", "originalFilename", "sizeBytes", "checksumSha256", "pageCount", "uploadedAt", "readerState", "opus", "musicKey", "practicedOn"}); err != nil {
+	if err = table.Write([]string{"id", "title", "composer", "aliases", "favorite", "status", "sourceUrl", "listeningUrl", "notes", "createdAt", "updatedAt", "pdfPath", "originalFilename", "sizeBytes", "checksumSha256", "pageCount", "uploadedAt", "readerState", "opus", "musicKey"}); err != nil {
 		return err
 	}
 	err = walk(func(r exportRecord) error {
 		p := r.piece
-		fields := []string{p.ID, p.Title, p.Composer, p.Aliases, strconv.FormatBool(p.Favorite), p.Status, p.SourceURL, p.ListeningURL, p.Notes, p.CreatedAt.Format(time.RFC3339Nano), p.UpdatedAt.Format(time.RFC3339Nano), "", "", "", "", "", "", "", p.Opus, p.MusicKey, strings.Join(p.PracticedOn, ",")}
+		fields := []string{p.ID, p.Title, p.Composer, p.Aliases, strconv.FormatBool(p.Favorite), p.Status, p.SourceURL, p.ListeningURL, p.Notes, p.CreatedAt.Format(time.RFC3339Nano), p.UpdatedAt.Format(time.RFC3339Nano), "", "", "", "", "", "", "", p.Opus, p.MusicKey}
 		if p.PDF != nil {
 			f := p.PDF
 			copy(fields[11:], []string{f.Path, f.OriginalFilename, strconv.FormatInt(f.SizeBytes, 10), f.ChecksumSHA256, strconv.Itoa(f.PageCount), f.UploadedAt.Format(time.RFC3339Nano)})

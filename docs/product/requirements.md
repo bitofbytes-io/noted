@@ -1,7 +1,7 @@
 # Noted Digital Binder v1 Requirements
 
 Status: Authoritative implementation scope
-Last updated: 2026-10-21
+Last updated: 2026-12-26
 
 ## Product outcome
 
@@ -17,18 +17,18 @@ piano, and read it on a 13-inch iPad with hands-free page advancement.
   favorite, optional opus/catalogue number, optional musical key, optional source URL,
   optional listening URL, and optional notes. Opus and key are free text, trimmed
   and bounded to 100 UTF-8 bytes each; an empty value clears them. They are edited
-  in Details, preserved during PDF preparation, and included in JSON/CSV exports.
+  in Edit details, preserved during PDF preparation, and included in JSON/CSV exports.
 - BND-003: Choosing a PDF prefills its filename as the editable title.
 - BND-004: A user can search title and composer and filter favorites.
 - BND-037: Search ignores accents, case and punctuation, so "dvorak" finds
   Dvořák, "op 28 4" finds Op.28/4 and "C#" finds C♯. Every word of a search
   must appear, in any order, in the piece's title, composer, notes or "Also
-  known as" names (aliases such as "Moonlight Sonata", set in the details
-  dialog and not shown on the library row). `%` and `_` are ordinary
-  punctuation, never wildcards. Catalogue numbers and keys match however
-  either side wrote them: "op 28 no 4", "op28/4" and "Opus 28, Nr. 4" are
-  all op28 no4; "BWV 846" is bwv846; "K. 545" and "KV 545" are k545; "Hob.
-  XVI:52" is hobxvi52 (D., L., S., HWV, RV, BB, WoO and Sz. likewise); and
+  known as" names. Set aliases such as "Moonlight Sonata" in Edit details.
+  When a search matches an alias, the row shows the matching name in place
+  of the opus or key. `%` and `_` are ordinary punctuation, never wildcards.
+  Catalogue numbers and keys match across spellings. "op 28 no 4",
+  "op28/4" and "Opus 28, Nr. 4" are all op28 no4. "BWV 846" is bwv846.
+  "K. 545" and "KV 545" are k545. "Hob. XVI:52" is hobxvi52 (D., L., S., HWV, RV, BB, WoO and Sz. likewise); and
   "c# minor", "c-sharp minor" and "cis-moll" are all csharpminor. "es-dur"
   means eflatmajor; bare keys such as "Eb", "E♭" and "C#" match either major
   or minor mode. Key terms match as a whole,
@@ -42,11 +42,13 @@ piano, and read it on a 13-inch iPad with hands-free page advancement.
   exact search needs no database extension. The library loads the
   user's pieces once, as summaries carrying that folded text instead of the
   notes, and filters, searches and sorts them on the device as the user types;
-  it reloads them after a save or delete. Whole-term matches rank above prefixes (Op. 10 before Op. 101). Within
-  each group, a search lists titles that start with it first, then pieces where every word starts a word, then the rest,
-  each group in the chosen sort, and only ever matches the searcher's own
-  pieces. The API and web app share the composer surname rule too, tested
-  against `testdata/composer-surname-vectors.json`.
+  it reloads them after a save or delete. Whole-term matches rank above
+  prefixes (Op. 10 before Op. 101). Within each rank, titles starting
+  with the query come first, then pieces where every term starts a word,
+  then the rest. Composer and numeric title order break ties. Searches
+  include only the current user's pieces. The API and web app share
+  the composer surname rule, tested against
+  `testdata/composer-surname-vectors.json`.
 - BND-040: Eligible searches also request **Similar matches**, even when exact
   local matches exist. The separate section never rewrites the query or changes
   exact filtering, ranking, highlighting, saved URLs or reader behavior. Each
@@ -67,23 +69,23 @@ piano, and read it on a 13-inch iPad with hands-free page advancement.
   per second per user with an eight-request burst; throttling is retriable.
   Migration 13 bounds index-build lock/time waits; rollback removes only the
   index and retains the potentially shared pg_trgm extension.
-- BND-035: Pieces start as Playing. Change Learning, Playing or Shelved
-  independently of Favorite on the details sheet. All includes Shelved.
-  The other tabs show Learning, Favorites or Shelved. Older links to
-  Learning & Playing or Playing open All.
-- BND-036: Composers groups exact saved spellings by surname with unknown
-  composers last and numeric title order within a group. Titles groups by
-  initial. Last played groups by time since the last reader save. Old links
-  to Fresh or Recently added open Composers. Store explicit view choices per
-  user on the server. Migration 17 sets everyone to All and Composers once.
-  For an application rollback leave migrations 16 and 17 applied. Rolling
-  17 down and back up resets those choices again. Rolling 16 down deletes
-  recorded practice days.
-  Outside search and Last played, All also shows recently opened scores
-  with PDFs. Returning from a score restores the search and list position.
-  During search, rank the matches first using BND-004, then show each composer
-  once in order of their strongest match. Keep ranked order within each
-  group. Enter opens the top match and arrow keys follow the displayed rows.
+- BND-035: The library includes every owned piece, including Shelved pieces.
+  Favorites narrows both browsing and search. The address stores the search
+  in `q` and an active Favorites filter in `show=favorites`. Drop other
+  `show` values and all `sort` parameters. A bare address always opens
+  the full library. The web app neither reads nor changes saved view
+  preferences. The API retains preferences and status. New pieces default to
+  Playing, and editing details leaves existing statuses alone.
+- BND-036: Show unfinished drafts newest first, then the three most recently
+  played pieces with PDFs, then all pieces grouped by exact composer spelling.
+  Hide empty sections. Search and Favorites hide drafts and Recent. File
+  composers by surname, with Composer unknown last. Order titles numerically
+  within each group. Show the full name when two spellings share a surname
+  or a search matches a given name. Search orders groups by their best
+  match and keeps the ranking within each group. Arrow keys follow displayed
+  rows and Enter opens the best match. Leaving a score restores the search,
+  Favorites and list position. A saved reader checkpoint updates Recent
+  even if the library loads before the save completes.
 - BND-005: Selecting a piece with a PDF opens its reader directly.
 - BND-006: A user can add or replace the one PDF attached to a piece through
   Prepare (Add PDF, or Edit or replace PDF, in the details dialog). There is no
@@ -92,8 +94,9 @@ piano, and read it on a 13-inch iPad with hands-free page advancement.
   verified Google accounts.
 - BND-008: Each piece, its PDF, notes, source and listening URLs, favorite state,
   and reader state are private to its owning user.
-- BND-019: When a listening URL is present, the library exposes a safe outbound
-  Listen action that opens the recording in a new tab without opening the reader.
+- BND-019: For a saved listening URL, show Listen beside Listening URL in
+  Edit details. It opens the recording safely in a new tab and leaves
+  the library open.
 - BND-009: A user cannot discover, fetch, or mutate another user's piece by
   guessing its identifier.
 
@@ -183,35 +186,14 @@ can recompute stale keys when it reads a piece with a changed composer.
   shares BND-042's per-device local-storage setting; nothing is sent to the
   server.
 
-### Recital practice days
-
-- BND-044: Opening a score counts as practice when a visible page renders.
-  Record the browser's local calendar date immediately, once per piece per
-  day, without measuring duration. Crossing midnight by itself adds nothing.
-  Manual mark and undo use the same dates. Reopening after undo can count again.
-  Practice dates belong to the piece owner, survive PDF replacement and are
-  removed with the piece. Include them in both export formats. Never infer
-  history from reader state or change that state when marking a day.
-
-- BND-045: Recent practice contributes `0.5 ** (daysAgo / 21)` per day.
-  Sum the recent dates in the piece summary. A score of 4.5 fills five
-  rings and earns a piece with a PDF a place on the poster. Show the date
-  through which it stays ready, or the number of further daily practices
-  needed. Never infer ability. Display six calendar months in details.
-- BND-046: Each recorded day adds one stroke to a deterministic painting
-  seeded by the piece ID. The 24th stroke completes it. Day 25 starts
-  painting two. Keep finished paintings in details. Only undo removes a
-  stroke. Play the dismissible reward once on return or manual mark.
-  Respect reduced motion. Reloading and repeat opens earn no extra stroke.
-
 ## Quality and operations
 
-- BND-030: Recital keeps search, Add and account visible. Use a white list
-  with a fixed red poster above 900px and a collapsible red bar at narrower
-  widths. Show paintings on recent tiles and in details. Keep rows compact.
-  The details sheet holds status, favorite, practice, Listen when available,
-  and Edit details. Account links to composer browsing and spelling merges.
-  Retain stored appearances and the existing batch API for rollback.
+- BND-030: Use the [green library design](../design/visual-direction.md).
+  Search, Favorites, Add piece and account stay visible while the list scrolls.
+  Each row shows the title and optional opus or key. The heart toggles
+  Favorite and the pencil opens Edit details. A piece without a PDF says
+  “No PDF yet” and opens Edit details. Account links to Browse composers
+  and explicit spelling merges. Keep stored appearances and the batch API.
 - BND-031: Touch targets are at least 44px except for the draggable letter
   strip. The library and reader support iPad, Split View, phones and desktops.
 - BND-032: A clean checkout starts with the documented setup commands.
@@ -222,14 +204,20 @@ can recompute stale keys when it reads a piece with a changed composer.
 
 ## Deferred
 
-Practice timers, lessons, OMR, MusicXML,
-synthesized or in-app/reference playback, playback synchronization, annotations,
-IMSLP fetching, photo stitching, sharing, and offline mode are not part of v1.
+Practice tracking is outside v1. Opening a score saves reader state only.
+Previously saved practice days stay unused in `piece_practices`. The app
+neither records nor displays them, and library exports exclude them.
+Keep migrations 15–17 applied during application rollbacks. Reversing
+migration 16 destroys the history.
+
+Lessons, OMR, MusicXML, synthesized or in-app playback, playback synchronization,
+annotations, automatic IMSLP PDF downloads, photo stitching, sharing and
+offline mode remain out of scope.
 
 ## Acceptance flow
 
-1. Add a piece from a phone or desktop, using the filename-prefilled title.
-2. Optionally add a listening URL, add its PDF through Prepare, and find it by title or composer.
+1. Choose Add piece, choose a PDF, select a file and check the prefilled title.
+2. Optionally add a listening URL, choose Just save and find the piece by title or composer.
 3. Download the current PDF from the edit dialog and verify its filename (the piece title).
 4. Favorite it and verify the favorites filter.
 5. Open it directly from the library.
@@ -237,26 +225,69 @@ IMSLP fetching, photo stitching, sharing, and offline mode are not part of v1.
 7. Switch to auto-scroll, adjust speed and zoom, pause, leave, and return.
 8. Verify the prior mode, position, zoom, and speed are restored.
 
-## Approved score intake extension (2026-09-13)
+## Score preparation
 
-The user approved the tool-generated corrected PDFs before application work.
-Private draft preparation now precedes publishing one active PDF per piece.
-Inputs are PDFs and JPEG/PNG photos, including phone captures. Drafts support
-page extraction/order/replacement, one applied edge selection with natural-aspect
-fitting, manual straightening, paper strength, optional margins, original comparison and reset.
-Assisted IMSLP intake retains an HTTPS work link and lets the user choose and
-download the edition on IMSLP before uploading; no automatic edition list or
-backend download proxy is included. Work search queries IMSLP directly through
-the API as the user types; there is no local catalogue. Choosing a work stores
-its link, prefills title and composer and opens it on IMSLP, and the downloaded
-PDF can be added with the file picker or dropped onto the IMSLP panel. On an
-iPad, the Send to Noted iOS Shortcut shares a PDF from Safari's PDF viewer or
-Files straight into Noted. Send to Noted creates a new draft from a shared PDF,
-prefilled from the work when IMSLP names one; it never fills an existing draft.
-Noted serves the signed Shortcut template at `/send-to-noted.shortcut`. See
-`send-to-noted-shortcut.md`.
+### Choose and resume
 
-Safety of the Send to Noted token:
+**Add piece** starts a private draft. **Photograph your book** opens a
+multiple JPEG/PNG picker without forcing capture. **Choose a PDF** opens
+Files. Both pickers open directly from the tap. Drop PDFs and photos anywhere
+on this screen. Explain skipped files and show limits when reached.
+**Find it on IMSLP** opens the work search in place. For new pieces without
+files, **Add details without a PDF** opens the metadata form. Add the PDF
+later from Edit details.
+
+**Finish it** resumes a draft from Not finished in the library or Not
+finished yet on Add. Exclude the current draft from Add. Hide empty drafts.
+Show the title or “Untitled score” with the photo or page count. A chosen
+work without a file says “No pages yet”. A search alone is resumable and
+shows the search text.
+
+**Cancel** removes an empty draft and returns to the library. **Finish
+later** saves files and edits, including IMSLP search text. **Discard**
+asks for confirmation and leaves the saved piece alone. Browser Back or
+closing a tab can strand an empty draft. At the 20-draft limit the library
+offers to cancel empty drafts after confirmation. The server checks
+ownership, revision and emptiness before removal.
+
+### Pages and naming
+
+Use the same rule after upload, on resume and when continuing from Choose.
+
+| Draft | Screen |
+| --- | --- |
+| No pages | Choose |
+| Existing piece with pages, any photo, or an incomplete upload | Pages |
+| New PDF-only piece with all pages included | What is it? |
+
+Files added while editing pages stay on Pages. Keep page selection, removal,
+reordering, replacement, edge adjustment, manual straightening, margins,
+photo cleanup, comparison with the original and reset. When pages are left
+out, say so and offer source page selection where available.
+
+The naming screen shows the first page, total pages and **Edit pages**.
+Show Title, Composer with suggestions from saved spellings, Favorite, then
+a collapsed More details section for source link, listening URL and notes.
+Use “Save your changes” for existing pieces. **Save and play** opens the
+reader. **Just save** returns to the library with the saved row in view
+and briefly tinted. Both actions check for duplicate PDFs.
+
+### IMSLP and Send to Noted
+
+After library search results, including an empty result, offer to look
+for the query on IMSLP. Open a new draft with the search filled in. Wait
+for Enter or an edit before contacting IMSLP, including on resume.
+The API searches IMSLP for works as the user edits the query. Choosing a
+work stores its HTTPS link, prefills title and composer and opens IMSLP.
+The user chooses and downloads the edition there. Adding the downloaded
+PDF follows the usual routing and shows the edition check on the naming
+screen. Noted provides no automatic edition list or download proxy.
+
+Send to Noted shares a PDF from Safari or Files into a new private draft.
+It prefills the work when IMSLP names one. Noted serves the signed template
+at `/send-to-noted.shortcut`. See [Send to Noted](send-to-noted-shortcut.md).
+
+#### Send to Noted token safety
 
 - Each user has at most one shortcut token. It is created, replaced and turned
   off from the Account dialog. The token is shown once, and only its SHA-256
@@ -273,13 +304,27 @@ Safety of the Send to Noted token:
   only a placeholder token; a personal Shortcut's iCloud link carries the
   token and must never be shared.
 
-Originals needed by the current saved manifest or an open draft remain private.
-Superseded, unreferenced files enter a durable deletion queue; drafts expire after
-seven inactive days. Limits are the configured file limit, 200 MiB per draft,
-10 prepared pages, 20 active drafts per owner, and 20 megapixels per photo.
-A saved score longer than 10 pages cannot be opened for page editing, so its PDF
-cannot be replaced in Noted; the details dialog says so instead of offering the
-action. A draft never starts from a partial copy.
+### Limits and storage
+
+Keep originals referenced by a saved manifest or open draft private.
+Queue superseded, unreferenced files for deletion. Drafts expire after seven
+inactive days. Allow 20 active drafts per owner, 200 MiB per draft, the
+configured file limit (50 MiB by default) and 20 megapixels per photo.
+
+A prepared score holds up to **200 pages**, including up to **10 reworked pages**.
+Count every photo and each PDF page with geometry changes toward the ten.
+These changes include straightening, crop, fitted edges, margins, position,
+output dimensions and scaling. Copying, moving, removing and quarter-turning
+PDF pages use no rework allowance. Refuse an eleventh adjustment before
+changing the draft. Copy untouched PDF pages together to preserve shared
+resources, including when a page appears twice.
+
+For a new oversized PDF, start with the first 200 pages, explain the omission
+and let the user choose a different range. Retain the complete source.
+A saved piece with more than 200 pages remains readable. Explain in Edit
+details why page editing and PDF replacement are unavailable. Never start
+an existing piece's draft with a partial copy.
+
 Revision checks prevent stale saves; repeat finalization returns the same piece.
 Unchanged preparation preserves original output bytes and reader state; content
 changes reset position/page/zoom while retaining reading mode and scroll speed.
@@ -355,15 +400,6 @@ preview updates are debounced. `margins` stores four additive PDF-point values,
 in top/right/bottom/left order, shown as 0–50 mm per edge. Zero adds no border:
 the selected area itself defines the finished page. Rotation may expose the
 geometric white wedges around a tilted selection.
-
-Add piece opens Source directly with PDF, phone-photo and assisted IMSLP choices.
-There is no source-choice dialog. The secondary details-without-PDF action,
-offered only when starting a new piece, removes its empty draft before opening the
-existing metadata form; the PDF is added later with Add PDF. Library rows expose
-Listen, favorite and an Edit details action with accessible labels; Add PDF (Edit
-or replace PDF once one exists) lives inside the details dialog and opens Prepare,
-and unfinished drafts appear as rows with a Resume action. PDF pages, including
-IMSLP downloads, retain removal, reordering and extraction controls.
 
 ### Musical search rollout (migration 14, fold version 3)
 
