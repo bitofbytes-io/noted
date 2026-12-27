@@ -15,7 +15,6 @@ export class PrepareFileInputsComponent {
   protected readonly store = inject(PrepareStore);
   @ViewChild('pdf') pdf?: ElementRef<HTMLInputElement>;
   @ViewChild('photos') photos?: ElementRef<HTMLInputElement>;
-  @ViewChild('camera') camera?: ElementRef<HTMLInputElement>;
   @ViewChild('add') add?: ElementRef<HTMLInputElement>;
   @ViewChild('replace') replace?: ElementRef<HTMLInputElement>;
 

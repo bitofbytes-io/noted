@@ -140,7 +140,7 @@ describe('PrepareImslpComponent', () => {
     expect(store.draft()?.imslpAutoFill).toMatchObject(autoFill);
   });
 
-  it('opens a draft that arrived with its PDF, as from Send to Noted, on the Pages step', async () => {
+  it('opens a draft that arrived with its PDF, as from Send to Noted, on the naming screen', async () => {
     vi.spyOn(store.preview, 'render').mockResolvedValue();
     const source = {
       id: 'shared-pdf',
@@ -169,13 +169,11 @@ describe('PrepareImslpComponent', () => {
     api.importDraft.mockReturnValue(of(structuredClone(shared)));
     await store.load();
     fixture.detectChanges();
-    expect(store.step()).toBe('pages');
+    expect(store.step()).toBe('details');
     expect(store.imslp.link).toBe(shared.metadata.sourceUrl);
-    expect(store.imslp.added()).toEqual([]);
-    const next = [...fixture.nativeElement.querySelectorAll('footer .btn-primary')].find(
-      (button: HTMLButtonElement) => button.textContent?.includes('Continue'),
-    ) as HTMLButtonElement;
-    expect(next.disabled).toBe(false);
+    expect(fixture.nativeElement.textContent).toContain(
+      'Check it is an edition of the chosen work.',
+    );
   });
 
   it('updates pasted IMSLP work metadata when the work link changes after resume', async () => {

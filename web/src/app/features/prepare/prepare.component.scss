@@ -5,14 +5,16 @@
 }
 
 .prepare {
+  min-height: 100dvh;
   width: min(100%, var(--page-max-wide));
   margin: 0 auto;
   padding: env(safe-area-inset-top) max(var(--page-pad), env(safe-area-inset-right))
-    calc(120px + env(safe-area-inset-bottom)) max(var(--page-pad), env(safe-area-inset-left));
+    calc(32px + env(safe-area-inset-bottom)) max(var(--page-pad), env(safe-area-inset-left));
 }
 
 .prepare.wide {
   width: min(100%, 1500px);
+  padding-bottom: calc(120px + env(safe-area-inset-bottom));
 }
 
 // Safari can select surrounding content during a long press on a corner. The step
@@ -27,27 +29,27 @@
   pointer-events: none;
 }
 
-/* Heading and step navigation */
-
-.heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 24px;
-  padding: 40px 0 24px;
-  border-bottom: 2px solid var(--ink);
+.masthead .btn-secondary {
+  padding: 0 18px;
+  line-height: 1.5;
 }
-
-.heading-copy {
-  min-width: 0;
+@media (max-width: 699px) {
+  .masthead {
+    min-height: 68px;
+  }
 }
-
 h1 {
+  margin: 48px 0 32px;
   font-size: clamp(34px, 4.7vw, 48px);
   font-weight: 600;
   line-height: 1.1;
 }
 
+@media (max-height: 999px), (max-width: 699px) {
+  h1 {
+    margin: 28px 0 20px;
+  }
+}
 .subline {
   display: flex;
   flex-wrap: wrap;
@@ -55,66 +57,16 @@ h1 {
   margin: 10px 0 0;
   color: var(--ink-muted);
   line-height: 1.5;
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--ink);
 }
 
 .subline span:first-child {
   overflow-wrap: anywhere;
 }
 
-.steps {
-  display: flex;
-  gap: 4px;
-  flex: 0 0 auto;
-}
-
-.steps button {
-  min-height: var(--tap-min);
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 12px;
-  border: 0;
-  background: transparent;
-  color: var(--ink-muted);
-  font-weight: 500;
-  cursor: pointer;
-  transition: color 150ms ease;
-}
-
-@media (hover: hover) {
-  .steps button:hover:not(:disabled) {
-    color: var(--ink);
-  }
-}
-
-.steps button:disabled {
-  cursor: default;
-}
-
-.step-number {
-  width: 26px;
-  height: 26px;
-  display: inline-grid;
-  place-items: center;
-  border: 1px solid var(--line-strong);
-
-  font-size: 12px;
-  font-weight: 600;
-  transition:
-    background 150ms ease,
-    border-color 150ms ease,
-    color 150ms ease;
-}
-
-.steps .active {
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.steps .active .step-number {
-  border-color: var(--green);
-  background: var(--green);
-  color: white;
+.wide h1 {
+  margin: 28px 0 0;
 }
 
 /* Pages workspace: the three columns are the step components' host elements */
@@ -178,23 +130,8 @@ h1 {
 }
 
 @media (max-width: 640px) {
-  .prepare {
+  .prepare.wide {
     padding-bottom: calc(150px + env(safe-area-inset-bottom));
-  }
-
-  .heading {
-    display: block;
-    padding: 28px 0 12px;
-  }
-
-  .steps {
-    justify-content: space-between;
-    margin-top: 16px;
-  }
-
-  .steps button {
-    padding: 0 6px;
-    gap: 8px;
   }
 
   .workspace {

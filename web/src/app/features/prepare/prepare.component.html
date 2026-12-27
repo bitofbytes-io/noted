@@ -13,49 +13,33 @@
       >Noted</a
     >
     <button class="btn-secondary" (click)="store.close()" [disabled]="store.locked">
-      {{ store.completed() ? 'Back to library' : 'Save draft & close' }}
+      {{ store.completed() ? 'Back to library' : store.finishLater ? 'Finish later' : 'Cancel' }}
     </button>
   </header>
-  <div class="heading">
-    <div class="heading-copy">
-      <h1>
-        {{
-          store.completed()
-            ? 'Saved to your binder'
-            : store.step() === 'source'
-              ? 'Add a score'
-              : store.step() === 'pages'
-                ? 'Prepare pages'
-                : 'Ready for your binder'
-        }}
-      </h1>
-      <p class="subline">
-        <span>{{ store.completed()?.title || d?.metadata?.title || 'A new piece' }}</span>
-        <span class="tabular"
-          >{{ d?.manifest?.pages?.length || 0 }}
-          {{ d?.manifest?.pages?.length === 1 ? 'page' : 'pages' }}</span
-        >
-      </p>
-    </div>
-    @if (!store.completed()) {
-      <nav class="steps" aria-label="Preparation steps">
-        @for (s of steps; track s.id; let i = $index) {
-          <button
-            type="button"
-            [class.active]="store.step() === s.id"
-            [attr.aria-current]="store.step() === s.id ? 'step' : null"
-            [disabled]="store.locked"
-            (click)="store.setStep(s.id)"
-          >
-            <span class="step-number tabular">{{ i + 1 }}</span>
-            <span>{{ s.label }}</span>
-          </button>
-        }
-      </nav>
-    }
-  </div>
+  <h1 #heading tabindex="-1">
+    {{
+      store.completed()
+        ? 'Saved to your binder'
+        : store.step() === 'source'
+          ? 'Add a piece'
+          : store.step() === 'pages'
+            ? 'Prepare pages'
+            : d?.pieceId
+              ? 'Save your changes'
+              : 'What is it?'
+    }}
+  </h1>
+  @if (store.step() === 'pages' && !store.completed()) {
+    <p class="subline">
+      <span>{{ d?.metadata?.title || 'Untitled score' }}</span>
+      <span
+        >{{ d?.manifest?.pages?.length }}
+        {{ d?.manifest?.pages?.length === 1 ? 'page' : 'pages' }}</span
+      >
+    </p>
+  }
   @if (store.error()) {
-    <div role="alert" class="notice">
+    <div #alert role="alert" class="notice">
       <span>{{ store.error() }}</span>
       <span class="notice-actions">
         <button class="btn-quiet" (click)="store.error.set('')">Dismiss</button>
@@ -106,43 +90,26 @@
     @if (store.step() === 'details') {
       <section appPrepareDetails></section>
     }
-    <footer class="prepare-footer">
-      <span>{{ store.saved() || 'Originals kept for re-editing' }}</span>
-      <div>
-        @if (store.editingEdges) {
-          <button class="btn-secondary" (click)="store.edges.cancel()">Cancel</button>
-          <button
-            class="btn-primary"
-            (click)="store.edges.apply()"
-            [disabled]="!store.edges.ready() || store.edges.resetRequired()"
-          >
-            Apply edges
-          </button>
-        } @else {
-          <button class="btn-quiet danger" (click)="store.discard()" [disabled]="store.locked">
-            Discard draft
-          </button>
-          @if (store.step() === 'pages') {
+    @if (store.step() === 'pages') {
+      <footer class="prepare-footer">
+        <span>{{ store.saved() || 'Originals kept for re-editing' }}</span>
+        <div>
+          @if (store.editingEdges) {
+            <button class="btn-secondary" (click)="store.edges.cancel()">Cancel</button>
+            <button
+              class="btn-primary"
+              (click)="store.edges.apply()"
+              [disabled]="!store.edges.ready() || store.edges.resetRequired()"
+            >
+              Apply edges
+            </button>
+          } @else {
+            <button class="btn-quiet danger" (click)="store.discard()" [disabled]="store.locked">
+              Discard
+            </button>
             <button class="btn-secondary" (click)="store.backFromPages()" [disabled]="store.locked">
               Back
             </button>
-          }
-          @if (store.step() === 'details') {
-            <button
-              class="btn-secondary"
-              (click)="store.setStep('pages')"
-              [disabled]="store.locked"
-            >
-              Back
-            </button>
-            <button
-              class="btn-primary"
-              (click)="store.transfer.save()"
-              [disabled]="store.locked || !d.manifest.pages.length || !d.metadata.title.trim()"
-            >
-              Save & open
-            </button>
-          } @else {
             <button
               class="btn-primary"
               (click)="store.continue()"
@@ -151,8 +118,8 @@
               Continue
             </button>
           }
-        }
-      </div>
-    </footer>
+        </div>
+      </footer>
+    }
   }
 </main>

@@ -11,11 +11,6 @@ const IMSLP_THROTTLE_RETRY_MS = 1000;
 const IMSLP_UNAVAILABLE_RETRY_MS = 30_000;
 const IMSLP_CACHE_ENTRIES = 20;
 
-export interface IMSLPAddedFile {
-  filename: string;
-  match: string;
-}
-
 /**
  * IMSLP panel state for one Prepare visit. It outlives the panel itself, so leaving
  * the panel or the Source step and coming back keeps the query, results and link.
@@ -34,8 +29,7 @@ export class ImslpSearch {
   readonly linkOpen = signal(false);
   /** True while the visible results belong to a query the user has since changed. */
   readonly stale = signal(false);
-  /** PDFs added from the IMSLP panel in this visit; the draft stays on Source. */
-  readonly added = signal<IMSLPAddedFile[]>([]);
+
   private request = 0;
   private timer?: ReturnType<typeof setTimeout>;
   private search?: Subscription;
@@ -282,7 +276,7 @@ export function imslpFileMatch(filename: string, work: IMSLPWork | null): string
   const lastName = fold(work?.composer.split(',')[0] ?? '');
   return lastName && fold(filename).includes(lastName)
     ? `IMSLP file ${number}, by the chosen work's composer.`
-    : `IMSLP file ${number}. Check it is an edition of the chosen work.`;
+    : `IMSLP file ${number}.`;
 }
 
 function imslpQueryKey(query: string): string {

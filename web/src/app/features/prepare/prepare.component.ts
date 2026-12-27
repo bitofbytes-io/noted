@@ -1,19 +1,22 @@
 import {
   Component,
+  afterRenderEffect,
+  viewChild,
   ElementRef,
   HostListener,
   ViewChild,
   inject,
   ChangeDetectionStrategy,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { LeaveGuarded } from '../../core/leave.guard';
 import { PrepareAdjustmentsComponent } from './prepare-adjustments.component';
 import { PrepareDetailsComponent } from './prepare-details.component';
 import { PrepareFileInputsComponent } from './prepare-file-inputs.component';
 import { PreparePageListComponent } from './prepare-page-list.component';
 import { PreparePreviewComponent } from './prepare-preview.component';
-import { PrepareStep } from './prepare-rendering';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { map } from 'rxjs';
 import { PrepareSourceComponent } from './prepare-source.component';
 import { PrepareStore } from './prepare.store';
 
@@ -40,11 +43,34 @@ import { PrepareStore } from './prepare.store';
 })
 export class PrepareComponent implements LeaveGuarded {
   protected readonly store = inject(PrepareStore);
-  protected readonly steps: { id: PrepareStep; label: string }[] = [
-    { id: 'source', label: 'Source' },
-    { id: 'pages', label: 'Pages' },
-    { id: 'details', label: 'Details' },
-  ];
+  private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
+  private readonly alert = viewChild<ElementRef<HTMLElement>>('alert');
+
+  constructor() {
+    let previous = this.store.step();
+    afterRenderEffect(() => {
+      const step = this.store.step();
+      if (step !== previous) {
+        this.heading()?.nativeElement.focus({ preventScroll: true });
+        document.scrollingElement?.scrollTo?.(0, 0);
+        previous = step;
+      }
+      if (this.store.error()) this.alert()?.nativeElement.scrollIntoView?.({ block: 'nearest' });
+    });
+  }
+
+  @HostListener('document:dragover', ['$event'])
+  @HostListener('document:drop', ['$event'])
+  onFiles(event: DragEvent) {
+    if (
+      this.store.step() !== 'source' ||
+      this.store.completed() ||
+      !Array.from(event.dataTransfer?.types ?? []).includes('Files')
+    )
+      return;
+    event.preventDefault();
+    if (event.type === 'drop') void this.store.transfer.drop(event);
+  }
 
   @ViewChild('completionHeading') set completionHeading(
     heading: ElementRef<HTMLElement> | undefined,
@@ -59,5 +85,24 @@ export class PrepareComponent implements LeaveGuarded {
   @HostListener('window:beforeunload', ['$event'])
   warnBeforeUnload(event: BeforeUnloadEvent) {
     this.store.warnBeforeUnload(event);
+  }
+}
+
+// Angular reuses the route when "Finish it" changes just the ID. Give each
+// draft its own store, worker and pending saves.
+@Component({
+  imports: [PrepareComponent],
+  template: `@for (id of [draftId()]; track id) {
+    <app-prepare />
+  }`,
+})
+export class PrepareRoute implements LeaveGuarded {
+  protected readonly draftId = toSignal(
+    inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('draftId'))),
+    { requireSync: true },
+  );
+  @ViewChild(PrepareComponent) page?: PrepareComponent;
+  canLeave() {
+    return this.page?.canLeave() ?? true;
   }
 }

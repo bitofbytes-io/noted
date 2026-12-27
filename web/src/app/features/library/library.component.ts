@@ -1,3 +1,4 @@
+import { draftDescription, hasDraftContent } from '../../core/import-drafts';
 import {
   ChangeDetectorRef,
   Component,
@@ -79,7 +80,7 @@ export class LibraryComponent {
   private readonly changes = inject(ChangeDetectorRef);
   private readonly accountPanel = viewChild(LibraryAccountComponent);
   private readonly editor = viewChild<ElementRef<HTMLDialogElement>>('editor');
-  // The list API returns open drafts newest first, without individual source types.
+  protected readonly draftDescription = draftDescription;
   protected readonly drafts = signal<ImportDraft[]>([]);
   protected readonly saving = signal(false);
   protected readonly maxPreparedPages = MAX_PREPARED_PAGES;
@@ -163,6 +164,7 @@ export class LibraryComponent {
       this.observer.observe(list);
       this.observer.observe(list.querySelector('.results')!);
     });
+    const info = this.router.currentNavigation()?.extras.info as { justSaved?: string } | undefined;
     let previous = '';
     afterRenderEffect(() => {
       const scroller = this.scroller()?.nativeElement;
@@ -172,6 +174,20 @@ export class LibraryComponent {
         this.anchor = (!previous && this.position.saved) || { top: 0 };
         this.position.saved = undefined;
         restorePosition(scroller, this.anchor);
+        if (!previous && info?.justSaved) {
+          const row = scroller.querySelector<HTMLElement>(
+            `.piece-row[data-row="${CSS.escape(info.justSaved)}"]`,
+          );
+          if (row) {
+            scroller.scrollTop +=
+              row.getBoundingClientRect().top -
+              scroller.getBoundingClientRect().top -
+              (scroller.clientHeight - row.offsetHeight) / 2;
+            row.classList.add('just-saved');
+            row.querySelector<HTMLElement>('.open-piece')?.focus({ preventScroll: true });
+            this.anchor = listPosition(scroller);
+          }
+        }
         previous = key;
       }
       // Both sections can change height after the pieces load. Track each
@@ -221,7 +237,7 @@ export class LibraryComponent {
 
   async loadDrafts(): Promise<void> {
     try {
-      this.drafts.set(await firstValueFrom(this.api.imports()));
+      this.drafts.set((await firstValueFrom(this.api.imports())).filter(hasDraftContent));
     } catch {
       /* Library remains usable if drafts are temporarily unavailable. */
     }

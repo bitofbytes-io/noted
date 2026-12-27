@@ -157,6 +157,8 @@ export interface ImportDraft {
   pieceId: string | null;
   revision: number;
   metadata: PieceInput;
+  sourceKinds?: Record<string, string>;
+  imslpQuery?: string;
   imslpAutoFill?: {
     title?: string;
     composer?: string;

@@ -21,6 +21,7 @@ type ImportBackend interface {
 	GetImport(context.Context, string, string) (app.ImportDraft, error)
 	UpdateImport(context.Context, string, string, app.UpdateImport) (app.ImportDraft, error)
 	DeleteImport(context.Context, string, string) error
+	CancelImport(context.Context, string, string, int64) error
 	UploadImportSource(context.Context, string, string, string, int64, io.Reader) (app.ImportDraft, error)
 	ImportSource(context.Context, string, string, string) (app.ImportAsset, assets.ReadSeekCloser, error)
 	FinalizeImport(context.Context, string, string, int64, io.Reader) (app.FinalizeResult, error)
@@ -100,7 +101,18 @@ func (h *Handler) deleteImport(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := b.DeleteImport(r.Context(), currentUser(r).ID, id); err != nil {
+	var err error
+	if value := chi.URLParam(r, "emptyRevision"); value != "" {
+		revision, parseErr := strconv.ParseInt(value, 10, 64)
+		if parseErr != nil {
+			writeError(w, 400, "invalid draft revision")
+			return
+		}
+		err = b.CancelImport(r.Context(), currentUser(r).ID, id, revision)
+	} else {
+		err = b.DeleteImport(r.Context(), currentUser(r).ID, id)
+	}
+	if err != nil {
 		handleError(w, err)
 		return
 	}

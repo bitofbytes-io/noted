@@ -1,6 +1,6 @@
 import { Component, input } from '@angular/core';
 
-/** The library's five line icons share a 24px drawing grid. */
+/** The library's line icons share a 24px drawing grid. */
 @Component({
   selector: 'svg[appLibraryIcon]',
   host: {
@@ -33,6 +33,16 @@ import { Component, input } from '@angular/core';
       @case ('add') {
         <svg:path d="M12 5v14M5 12h14" />
       }
+      @case ('camera') {
+        <svg:path d="M3 8h4l2-3h6l2 3h4v11H3z" />
+        <svg:circle cx="12" cy="13" r="3.5" />
+      }
+      @case ('file') {
+        <svg:path d="M6 3h8l4 4v14H6zM14 3v4h4" />
+      }
+      @case ('next') {
+        <svg:path d="M9 5l7 7-7 7" />
+      }
       @case ('globe') {
         <svg:circle cx="12" cy="12" r="9" />
         <svg:path d="M3 12h18M12 3c5 5.5 5 12.5 0 18c-5-5.5-5-12.5 0-18" />
@@ -41,5 +51,7 @@ import { Component, input } from '@angular/core';
   `,
 })
 export class LibraryIconComponent {
-  readonly appLibraryIcon = input.required<'search' | 'heart' | 'edit' | 'add' | 'globe'>();
+  readonly appLibraryIcon = input.required<
+    'search' | 'heart' | 'edit' | 'add' | 'globe' | 'camera' | 'file' | 'next'
+  >();
 }

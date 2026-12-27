@@ -22,8 +22,7 @@ export const routes: Routes = [
   },
   {
     path: 'prepare/:draftId',
-    loadComponent: () =>
-      import('./features/prepare/prepare.component').then((m) => m.PrepareComponent),
+    loadComponent: () => import('./features/prepare/prepare.component').then((m) => m.PrepareRoute),
     canDeactivate: [canLeave],
     title: 'Prepare score · Noted',
   },

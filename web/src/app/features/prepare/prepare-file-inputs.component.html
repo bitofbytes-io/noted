@@ -17,15 +17,6 @@
   (change)="store.transfer.upload($event)"
 />
 <input
-  #camera
-  hidden
-  type="file"
-  accept="image/*"
-  capture="environment"
-  [disabled]="store.busy()"
-  (change)="store.transfer.upload($event)"
-/>
-<input
   #add
   hidden
   type="file"

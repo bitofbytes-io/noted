@@ -9,7 +9,7 @@ describe('PrepareFileInputsComponent', () => {
     const { fixture, store } = await createPrepareChild(PrepareFileInputsComponent);
     const component = fixture.componentInstance;
     expect(store.views.fileInputs).toBe(component);
-    for (const kind of ['pdf', 'photos', 'camera', 'add', 'replace'] as const) {
+    for (const kind of ['pdf', 'photos', 'add', 'replace'] as const) {
       const click = vi.spyOn(component[kind]!.nativeElement, 'click');
       store.views.fileInputs!.open(kind);
       expect(click).toHaveBeenCalledOnce();
@@ -18,10 +18,11 @@ describe('PrepareFileInputsComponent', () => {
 
   it('accepts the right files on each input and only one file when replacing a page', async () => {
     const { fixture } = await createPrepareChild(PrepareFileInputsComponent);
-    const [pdf, photos, camera, add, replace] = inputs(fixture.nativeElement);
+    const [pdf, photos, add, replace] = inputs(fixture.nativeElement);
     expect(pdf.accept).toBe('application/pdf');
     expect(photos.accept).toBe('image/jpeg,image/png');
-    expect(camera.getAttribute('capture')).toBe('environment');
+    expect(photos.hasAttribute('capture')).toBe(false);
+    expect(photos.multiple).toBe(true);
     expect(add.multiple).toBe(true);
     expect(replace.multiple).toBe(false);
   });
@@ -29,7 +30,7 @@ describe('PrepareFileInputsComponent', () => {
   it('sends chosen files to the upload path and locks every input while busy', async () => {
     const { fixture, store } = await createPrepareChild(PrepareFileInputsComponent);
     const upload = vi.spyOn(store.transfer, 'upload').mockResolvedValue();
-    const [pdf, , , , replace] = inputs(fixture.nativeElement);
+    const [pdf, , , replace] = inputs(fixture.nativeElement);
     pdf.dispatchEvent(new Event('change'));
     expect(upload).toHaveBeenLastCalledWith(expect.any(Event));
     replace.dispatchEvent(new Event('change'));

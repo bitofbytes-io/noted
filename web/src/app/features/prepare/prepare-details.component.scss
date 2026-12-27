@@ -1,53 +1,87 @@
-@use './prepare-shared';
-
 :host {
+  border-top: 1.5px solid var(--ink);
+  padding: 32px 0 48px;
   display: grid;
-  grid-template-columns: minmax(0, 560px) minmax(200px, 1fr);
-  gap: clamp(32px, 8vw, 96px);
-  padding: 40px 0;
+  grid-template-columns: minmax(0, 500fr) minmax(280px, 384fr);
+  gap: 44px;
 }
-
-.lede {
-  max-width: 48ch;
-  margin: 8px 0 24px;
-}
-
-.details-form {
-  min-width: 0;
-}
-
-.details-form .hint {
-  margin-top: 24px;
-}
-
-.review-stack {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-  padding-top: 8px;
-}
-
-.review-stack img {
-  max-height: 160px;
-  max-width: 200px;
-  border: 1px solid var(--line);
+.sheet {
+  width: 100%;
+  aspect-ratio: 1/1.414;
+  border: 1px solid var(--line-strong);
   background: white;
 }
-
-@media (max-width: 640px) {
+.sheet img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.under {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 16px;
+  font-size: 17px;
+  color: var(--ink-muted);
+}
+.under button {
+  line-height: 1.5;
+  font-size: 16px;
+  padding: 0 18px;
+}
+.details-form {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  font-size: 17px;
+}
+.check input {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--green);
+}
+summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-size: 17px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+.details-form .btn-primary {
+  border-radius: 999px;
+  min-height: 64px;
+  font-size: 20px;
+}
+.details-form .btn-quiet {
+  line-height: 1.5;
+  min-height: 48px;
+  font-size: 17px;
+}
+@media (max-width: 699px) {
   :host {
-    grid-template-columns: 1fr;
-    gap: 24px;
-    padding: 28px 0;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
   }
-
-  .review-stack {
-    flex-direction: row;
-    overflow: auto;
+  .art {
+    order: 2;
   }
-
-  .review-stack img {
-    max-height: 100px;
+  .sheet {
+    max-width: 420px;
   }
 }

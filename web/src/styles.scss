@@ -413,3 +413,25 @@ mark {
   text-decoration: underline 2px var(--green);
   text-underline-offset: 4px;
 }
+
+// Use the same field dimensions inside the shared composer control.
+.details-form {
+  app-composer-field,
+  .field {
+    margin: 0;
+  }
+  .field {
+    gap: 8px;
+  }
+  .field > span:first-child {
+    font-size: 16px;
+  }
+  .field input {
+    height: 60px;
+    padding: 0 16px;
+    font-size: 21px;
+  }
+  details .field {
+    margin-top: 16px;
+  }
+}

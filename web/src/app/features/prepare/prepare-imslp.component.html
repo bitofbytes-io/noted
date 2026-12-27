@@ -19,7 +19,7 @@
       Change
     </button>
   </div>
-  @if (imslp.opened() && !imslp.added().length) {
+  @if (imslp.opened()) {
     <div class="imslp-banner">
       <p class="imslp-banner-heading">IMSLP opened in a new tab</p>
       <p>
@@ -40,8 +40,8 @@
         #imslpSearchInput
         type="search"
         name="imslpQuery"
-        [(ngModel)]="imslp.query"
-        (input)="imslp.input()"
+        [ngModel]="imslp.query"
+        (ngModelChange)="store.setQuery($event); imslp.input()"
         (keydown.enter)="imslp.enter($event)"
         maxlength="100"
         placeholder="Debussy Clair de lune"
@@ -105,21 +105,9 @@
 }
 @if (chosen || imslp.dropHot()) {
   <div class="imslp-drop" [class.hot]="imslp.dropHot()">
-    <span
-      class="drop-mark"
-      [class.waiting]="!imslp.dropHot() && !imslp.added().length"
-      aria-hidden="true"
-    ></span>
+    <span class="drop-mark" [class.waiting]="!imslp.dropHot()" aria-hidden="true"></span>
     @if (imslp.dropHot()) {
-      <p class="drop-match">Release to add the PDF to this draft.</p>
-    } @else if (imslp.added().length) {
-      @for (file of imslp.added(); track $index) {
-        <p class="drop-filename">{{ file.filename }}</p>
-        @if (file.match) {
-          <p class="drop-match">{{ file.match }}</p>
-        }
-      }
-      <p>Added to this draft. Continue when you are ready.</p>
+      <p class="drop-match">Release to add files to this draft.</p>
     } @else {
       <p>Waiting for your PDF. Drop it here, or use Add downloaded PDF.</p>
     }

@@ -37,6 +37,13 @@ describe('PrepareTransfer save', () => {
       manifest: { version: 1, pages: [{ id: 'page', sourceId: pdfSource.id, page: 0 }] },
     });
 
+  it('Just save returns to the library with the ID of the saved piece', async () => {
+    showPdfPage();
+    vi.spyOn(workerClient(), 'run').mockResolvedValue({ bytes: new ArrayBuffer(10) });
+    await store.transfer.save(false);
+    expect(navigate).toHaveBeenCalledWith(['/'], { info: { justSaved: 'piece-one' } });
+  });
+
   it('aligns mixed cached and uncached pages for final assembly', async () => {
     const edited: PageEdit = {
       id: 'edited',

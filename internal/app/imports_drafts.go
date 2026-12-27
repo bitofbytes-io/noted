@@ -13,20 +13,22 @@ import (
 const draftColumns = `id,piece_id,base_revision,revision,metadata,manifest,initial_manifest,finalized,updated_at`
 
 type draftMetadata struct {
+	IMSLPQuery string `json:"imslpQuery,omitempty"`
 	PieceInput
 	IMSLPAutoFill IMSLPAutoFill `json:"imslpAutoFill"`
 	BaseMetadata  *PieceInput   `json:"baseMetadata,omitempty"`
 }
 
 func (d ImportDraft) storedMetadata() draftMetadata {
-	return draftMetadata{d.Metadata, d.IMSLPAutoFill, d.BaseMetadata}
+	return draftMetadata{d.IMSLPQuery, d.Metadata, d.IMSLPAutoFill, d.BaseMetadata}
 }
 
 func scanDraft(row pgx.Row) (ImportDraft, error) {
 	var d ImportDraft
 	var meta draftMetadata
 	err := row.Scan(&d.ID, &d.PieceID, &d.BaseRevision, &d.Revision, &meta,
-		&d.Manifest, &d.InitialManifest, &d.Finalized, &d.UpdatedAt)
+		&d.Manifest, &d.InitialManifest, &d.Finalized, &d.UpdatedAt, &d.SourceKinds)
+	d.IMSLPQuery = meta.IMSLPQuery
 	if errors.Is(err, pgx.ErrNoRows) {
 		return d, ErrNotFound
 	}
@@ -46,7 +48,7 @@ func validateIMSLPAutoFill(metadata PieceInput, provenance IMSLPAutoFill) error 
 
 func (s *Service) draftTx(ctx context.Context, tx pgx.Tx, owner, id string) (ImportDraft, error) {
 	d, err := scanDraft(tx.QueryRow(ctx, `
-		SELECT `+draftColumns+` FROM import_drafts
+		SELECT `+draftColumns+`, NULL::jsonb FROM import_drafts
 		WHERE id=$1 AND user_id=$2 AND updated_at>now()-interval '7 days'
 		FOR UPDATE`, id, owner))
 	if err != nil {
@@ -80,7 +82,11 @@ func (s *Service) GetImport(ctx context.Context, owner, id string) (ImportDraft,
 }
 
 func (s *Service) ListImports(ctx context.Context, owner string) ([]ImportDraft, error) {
-	rows, err := s.pool.Query(ctx, `SELECT `+draftColumns+` FROM import_drafts WHERE user_id=$1 AND NOT finalized AND updated_at>now()-interval '7 days' ORDER BY updated_at DESC`, owner)
+	rows, err := s.pool.Query(ctx, `SELECT `+draftColumns+`,
+    (SELECT jsonb_object_agg(a.id::text,a.mime_type)
+     FROM draft_sources ds JOIN import_assets a ON a.id=ds.asset_id
+     WHERE ds.draft_id=d.id AND a.user_id=d.user_id)
+    FROM import_drafts d WHERE user_id=$1 AND NOT finalized AND updated_at>now()-interval '7 days' ORDER BY updated_at DESC`, owner)
 	if err != nil {
 		return nil, err
 	}
@@ -230,6 +236,10 @@ func (s *Service) UpdateImport(ctx context.Context, owner, id string, input Upda
 	if metadata.Aliases != "" {
 		return d, invalid("a draft cannot set the piece aliases")
 	}
+	if len(input.IMSLPQuery) > 4096 {
+		return d, invalid("IMSLP search text is too long")
+	}
+	d.IMSLPQuery = input.IMSLPQuery
 	if err = validateIMSLPAutoFill(input.Metadata, input.IMSLPAutoFill); err != nil {
 		return d, err
 	}
@@ -251,20 +261,30 @@ func commitDraft(ctx context.Context, tx pgx.Tx, d ImportDraft) (ImportDraft, er
 }
 
 func (s *Service) DeleteImport(ctx context.Context, owner, id string) error {
+	return s.deleteImport(ctx, owner, id, nil)
+}
+
+// CancelImport must never discard edits or files added in another tab.
+func (s *Service) CancelImport(ctx context.Context, owner, id string, revision int64) error {
+	return s.deleteImport(ctx, owner, id, &revision)
+}
+
+func (s *Service) deleteImport(ctx context.Context, owner, id string, emptyRevision *int64) error {
 	tx, err := s.ownerTx(ctx, owner)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // Best-effort transaction cleanup; keep the operation error and allow already-committed transactions.
-	var finalized bool
-	err = tx.QueryRow(ctx, `SELECT finalized FROM import_drafts WHERE id=$1 AND user_id=$2 FOR UPDATE`, id, owner).Scan(&finalized)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrNotFound
-	}
+	d, err := s.draftTx(ctx, tx, owner, id)
 	if err != nil {
 		return err
 	}
-	if finalized {
+	if d.Finalized {
+		return ErrConflict
+	}
+	if emptyRevision != nil && (d.Revision != *emptyRevision || d.PieceID != nil ||
+		len(d.Sources) > 0 || len(d.Manifest.Pages) > 0 || strings.TrimSpace(d.IMSLPQuery) != "" ||
+		d.Metadata != (PieceInput{})) {
 		return ErrConflict
 	}
 	tag, err := tx.Exec(ctx, `DELETE FROM import_drafts WHERE id=$1 AND user_id=$2`, id, owner)

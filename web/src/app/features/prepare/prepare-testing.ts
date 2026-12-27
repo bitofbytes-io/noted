@@ -54,6 +54,8 @@ export const pdfSource: ImportAsset = {
 };
 
 export interface PrepareApiMock {
+  imports: ReturnType<typeof vi.fn>;
+  cancelImport: ReturnType<typeof vi.fn>;
   importDraft: ReturnType<typeof vi.fn>;
   deleteImport: ReturnType<typeof vi.fn>;
   updateImport: ReturnType<typeof vi.fn>;
@@ -63,6 +65,8 @@ export interface PrepareApiMock {
 
 function prepareApiMock(): PrepareApiMock {
   return {
+    imports: vi.fn(() => of([])),
+    cancelImport: vi.fn(() => of(undefined)),
     importDraft: vi.fn(() => of(structuredClone(draft))),
     deleteImport: vi.fn((): Observable<void> => of(undefined)),
     updateImport: vi.fn((value: ImportDraft) => of(value)),

@@ -48,6 +48,9 @@ func TestDuplicateFinalizeResponseKeepsPieceShape(t *testing.T) {
 	}
 }
 
+func (b *duplicateBackend) CancelImport(ctx context.Context, owner, id string, _ int64) error {
+	return b.DeleteImport(ctx, owner, id)
+}
 func (b *duplicateBackend) DeleteImport(_ context.Context, owner, _ string) error {
 	b.owner = owner
 	return app.ErrConflict
