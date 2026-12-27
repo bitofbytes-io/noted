@@ -174,9 +174,14 @@ export class LibraryComponent {
         restorePosition(scroller, this.anchor);
         previous = key;
       }
-      // The draft response may arrive after the pieces when returning from a score.
-      if (this.store.browsing() && this.drafts().length && this.anchor.id)
-        restorePosition(scroller, this.anchor);
+      // Both sections can change height after the pieces load. Track each
+      // independently so a late reader save also preserves the visible row.
+      if (this.store.browsing()) {
+        const drafts = this.drafts();
+        const recent = this.store.recents();
+        if ((drafts.length || recent.length) && this.anchor.id)
+          restorePosition(scroller, this.anchor);
+      }
       this.trackLetter();
     });
 

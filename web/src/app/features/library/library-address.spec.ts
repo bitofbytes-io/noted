@@ -1,4 +1,6 @@
 import { of } from 'rxjs';
+import { TestBed } from '@angular/core/testing';
+import { ReaderSaveEvents } from '../../core/reader-save-events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Piece, PieceSummary, Session } from '../../core/models';
 import { listPosition, restorePosition } from './library-dom';
@@ -184,6 +186,28 @@ describe('LibraryComponent address and keys', () => {
     input.focus();
     await press(input, 'Enter');
     expect(navigate).toHaveBeenLastCalledWith(['/reader', 'similar']);
+  });
+
+  it('keeps the same row in place when a late reader save adds Recent without drafts', async () => {
+    const { root, render } = await setup();
+    const list = root.querySelector<HTMLElement>('.library')!;
+    const rows = [...list.querySelectorAll<HTMLElement>('.piece-row')];
+    rows.forEach((row, index) => {
+      Object.defineProperty(row, 'offsetTop', {
+        get: () => (list.querySelector('.recent') ? 72 : 0) + index * 56,
+      });
+    });
+    list.scrollTop = 42;
+    list.dispatchEvent(new Event('scroll'));
+    expect(list.querySelector('.recent')).toBeNull();
+    TestBed.inject(ReaderSaveEvents).readerSaved.next({
+      pieceId: 'humoresque',
+      lastPage: 2,
+      updatedAt: '2026-12-26T10:00:00Z',
+    });
+    await render();
+    expect(list.querySelector('.recent')).not.toBeNull();
+    expect(rows[1].offsetTop - list.scrollTop).toBe(14);
   });
 
   it('forgets the library address when signing out', async () => {
