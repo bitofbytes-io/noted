@@ -35,6 +35,8 @@ describe('PrepareEdgesComponent', () => {
     const surface = component.views.surface!.nativeElement;
     surface.scrollIntoView = vi.fn();
     const selection = document.getSelection()!;
+    // Focusing the new step heading leaves a collapsed range in jsdom.
+    selection.removeAllRanges();
     const range = document.createRange();
     range.selectNodeContents(fixture.nativeElement.querySelector('h1'));
     selection.addRange(range);

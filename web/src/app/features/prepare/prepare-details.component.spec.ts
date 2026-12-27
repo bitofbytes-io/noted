@@ -15,7 +15,7 @@ describe('PrepareDetailsComponent', () => {
     expect(input(root, 'Title').value).toBe('Draft score');
     expect(input(root, 'Title').required).toBe(true);
     expect(input(root, 'Composer').value).toBe('');
-    expect(input(root, 'Add to favorites').checked).toBe(false);
+    expect(input(root, 'Favorite').checked).toBe(false);
   });
 
   it('writes each field to the draft metadata and marks it for saving', async () => {
@@ -31,7 +31,7 @@ describe('PrepareDetailsComponent', () => {
     type('Source link', 'https://example.test/score');
     type('Listening URL', 'https://example.test/listen');
     type('Edition / notes', 'Henle');
-    input(root, 'Add to favorites').click();
+    input(root, 'Favorite').click();
     expect(store.draft()?.metadata).toEqual({
       title: 'Nocturne',
       composer: 'Chopin',
@@ -43,7 +43,7 @@ describe('PrepareDetailsComponent', () => {
     expect(store.saved()).toBe('Unsaved changes');
   });
 
-  it('shows the first three page thumbnails and returns to Pages for review', async () => {
+  it('shows the first page and count and returns to Pages for review', async () => {
     const { fixture, store } = await createPrepareChild(PrepareDetailsComponent, (s) => {
       s.draft.update((d) => ({
         ...d!,
@@ -53,12 +53,15 @@ describe('PrepareDetailsComponent', () => {
         },
       }));
       s.step.set('details');
+      s.preview.url.set('first-page');
     });
     const root = fixture.nativeElement as HTMLElement;
-    expect(root.querySelectorAll('.review-stack img')).toHaveLength(3);
+    expect(root.querySelectorAll('.art img')).toHaveLength(1);
+    expect(root.querySelector('.under')?.textContent).toContain('4 pages');
+    expect(root.querySelector('details')?.open).toBe(false);
     vi.spyOn(store, 'renderThumbnails').mockResolvedValue();
     [...root.querySelectorAll('button')]
-      .find((b) => b.textContent?.trim() === 'Review pages')!
+      .find((b) => b.textContent?.trim() === 'Edit pages')!
       .click();
     expect(store.step()).toBe('pages');
   });

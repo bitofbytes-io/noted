@@ -71,3 +71,16 @@ small {
     font-size: 19px;
   }
 }
+
+.just-saved {
+  animation: saved 2.4s ease-out;
+}
+@keyframes saved {
+  0%,
+  60% {
+    background: var(--green-soft);
+  }
+  100% {
+    background: transparent;
+  }
+}

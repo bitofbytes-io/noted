@@ -123,19 +123,7 @@ export class PrepareImslpComponent {
   }
 
   async drop(event: DragEvent) {
-    event.preventDefault();
-    this.imslp.dropHot.set(false);
-    if (this.store.busy()) return;
-    const files = Array.from(event.dataTransfer?.files ?? []);
-    const pdfs = files.filter(
-      (file) => file.type === 'application/pdf' || /\.pdf$/i.test(file.name),
-    );
-    await this.store.transfer.uploadFiles(pdfs);
-    // uploadFiles clears earlier errors, so the skipped-file note is added afterwards.
-    if (pdfs.length < files.length) {
-      const warning = 'Only PDF files can be dropped here.';
-      const error = this.store.error;
-      error.set(error() ? `${error()} ${warning}` : warning);
-    }
+    event.stopPropagation();
+    await this.store.transfer.drop(event);
   }
 }

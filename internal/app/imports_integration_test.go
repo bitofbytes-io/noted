@@ -39,6 +39,33 @@ func TestIntegrationImports(t *testing.T) {
 		return d
 	}
 
+	empty := newDraft(CreateImport{})
+	if err := s.CancelImport(ctx, other, empty.ID, empty.Revision); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("foreign cancel: %v", err)
+	}
+	if err := s.CancelImport(ctx, owner, empty.ID, empty.Revision); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.GetImport(ctx, owner, empty.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("empty draft remained: %v", err)
+	}
+	search := newDraft(CreateImport{})
+	updated, err := s.UpdateImport(ctx, owner, search.ID, UpdateImport{Revision: search.Revision, Manifest: search.Manifest, IMSLPQuery: "a search"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rev := range []int64{search.Revision, updated.Revision} {
+		if err := s.CancelImport(ctx, owner, search.ID, rev); !errors.Is(err, ErrConflict) {
+			t.Fatalf("cancel with work: %v", err)
+		}
+	}
+	if got, err := s.GetImport(ctx, owner, search.ID); err != nil || got.IMSLPQuery != "a search" {
+		t.Fatalf("lost query: %v", err)
+	}
+	if err := s.DeleteImport(ctx, owner, search.ID); err != nil {
+		t.Fatal(err)
+	}
+
 	d := newDraft(CreateImport{})
 	autoTitle, autoComposer := "Prelude", "Example, Ada"
 	d.Metadata.Title, d.Metadata.Composer = autoTitle, autoComposer
@@ -49,7 +76,7 @@ func TestIntegrationImports(t *testing.T) {
 	}); err == nil {
 		t.Fatal("stale IMSLP title ownership was accepted")
 	}
-	d, err := s.UpdateImport(ctx, owner, d.ID, UpdateImport{
+	d, err = s.UpdateImport(ctx, owner, d.ID, UpdateImport{
 		Revision: d.Revision, Metadata: d.Metadata, IMSLPAutoFill: d.IMSLPAutoFill, Manifest: d.Manifest,
 	})
 	if err != nil || d.IMSLPAutoFill.Title == nil || *d.IMSLPAutoFill.Title != autoTitle {
@@ -148,6 +175,12 @@ func TestIntegrationImports(t *testing.T) {
 		t.Fatalf("foreign draft: %v", err)
 	}
 	d = uploadPDF(d, "score.pdf")
+	if err := s.CancelImport(ctx, owner, d.ID, d.Revision); !errors.Is(err, ErrConflict) {
+		t.Fatalf("cancel with file: %v", err)
+	}
+	if listed, err := s.ListImports(ctx, owner); err != nil || len(listed) != 1 || listed[0].SourceKinds[d.Sources[0].ID] != "application/pdf" {
+		t.Fatalf("draft source kind missing: %v", err)
+	}
 	if d.IMSLPAutoFill.Composer == nil || *d.IMSLPAutoFill.Composer != autoComposer {
 		t.Fatalf("upload lost draft autofill: %+v", d.IMSLPAutoFill)
 	}

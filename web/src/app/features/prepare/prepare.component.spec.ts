@@ -42,6 +42,50 @@ describe('PrepareComponent', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
+  it('cancels an empty draft only after the server confirms deletion', async () => {
+    const navigate = vi.spyOn(store.router, 'navigate').mockResolvedValue(true);
+    store.draft.update((d) => ({ ...d!, metadata: { ...d!.metadata, title: '' } }));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.masthead button').textContent.trim()).toBe(
+      'Cancel',
+    );
+    api.cancelImport.mockReturnValueOnce(throwError(() => new Error('stale')));
+    await store.close();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(api.deleteImport).not.toHaveBeenCalled();
+    await store.close();
+    expect(api.cancelImport).toHaveBeenCalledWith(store.draft());
+    expect(navigate).toHaveBeenCalledWith(['/'], { replaceUrl: true });
+  });
+
+  it('finishes later with search text alone and resumes without a request to IMSLP', async () => {
+    const navigate = vi.spyOn(store.router, 'navigate').mockResolvedValue(true);
+    store.draft.update((d) => ({ ...d!, metadata: { ...d!.metadata, title: '' } }));
+    store.chooseSource('imslp');
+    fixture.detectChanges();
+    const search = fixture.nativeElement.querySelector('input[type=search]');
+    search.value = 'Debussy';
+    search.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.masthead button').textContent.trim()).toBe(
+      'Finish later',
+    );
+    await store.close();
+    expect(api.updateImport).toHaveBeenCalledWith(
+      expect.objectContaining({ imslpQuery: 'Debussy' }),
+    );
+    expect(api.cancelImport).not.toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledWith(['/']);
+    api.importDraft.mockReturnValue(of(structuredClone(store.draft())));
+    store.draft.set(null);
+    store.imslp.cancel();
+    store.imslp.query = '';
+    await store.load();
+    expect(store.sourceMode()).toBe('imslp');
+    expect(store.imslp.query).toBe('Debussy');
+    expect(api.searchIMSLP).not.toHaveBeenCalled();
+  });
+
   it('marks meaningful page edits and clears the marker after reset', () => {
     store.draft.set({
       ...structuredClone(draft),
@@ -349,7 +393,7 @@ describe('PrepareComponent', () => {
     await discard;
 
     expect(api.deleteImport).toHaveBeenCalledWith(draft.id);
-    expect(router.navigate).toHaveBeenCalledWith(['/']);
+    expect(router.navigate).toHaveBeenCalledWith(['/'], { replaceUrl: true });
     expect(store.error()).toBe('');
     expect(store.busy()).toBe(false);
   });
@@ -396,7 +440,7 @@ describe('PrepareComponent', () => {
     save.next({ ...current, revision: 2 });
     save.complete();
     await Promise.all([first, second]);
-    expect(store.step()).toBe('pages');
+    expect(store.step()).toBe('details');
   });
 });
 

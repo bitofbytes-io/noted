@@ -1,3 +1,4 @@
+import { draftDescription, hasDraftContent } from '../../core/import-drafts';
 import {
   ChangeDetectorRef,
   Component,
@@ -12,6 +13,7 @@ import {
   viewChild,
   ChangeDetectionStrategy,
 } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, ROUTER_OUTLET_DATA } from '@angular/router';
 
@@ -79,8 +81,10 @@ export class LibraryComponent {
   private readonly changes = inject(ChangeDetectorRef);
   private readonly accountPanel = viewChild(LibraryAccountComponent);
   private readonly editor = viewChild<ElementRef<HTMLDialogElement>>('editor');
-  // The list API returns open drafts newest first, without individual source types.
+  protected readonly draftDescription = draftDescription;
   protected readonly drafts = signal<ImportDraft[]>([]);
+  protected readonly emptyAtLimit = signal<ImportDraft[]>([]);
+  protected readonly clearingEmpty = signal(false);
   protected readonly saving = signal(false);
   protected readonly maxPreparedPages = MAX_PREPARED_PAGES;
 
@@ -163,6 +167,7 @@ export class LibraryComponent {
       this.observer.observe(list);
       this.observer.observe(list.querySelector('.results')!);
     });
+    const info = this.router.currentNavigation()?.extras.info as { justSaved?: string } | undefined;
     let previous = '';
     afterRenderEffect(() => {
       const scroller = this.scroller()?.nativeElement;
@@ -172,6 +177,20 @@ export class LibraryComponent {
         this.anchor = (!previous && this.position.saved) || { top: 0 };
         this.position.saved = undefined;
         restorePosition(scroller, this.anchor);
+        if (!previous && info?.justSaved) {
+          const row = scroller.querySelector<HTMLElement>(
+            `.piece-row[data-row="${CSS.escape(info.justSaved)}"]`,
+          );
+          if (row) {
+            scroller.scrollTop +=
+              row.getBoundingClientRect().top -
+              scroller.getBoundingClientRect().top -
+              (scroller.clientHeight - row.offsetHeight) / 2;
+            row.classList.add('just-saved');
+            row.querySelector<HTMLElement>('.open-piece')?.focus({ preventScroll: true });
+            this.anchor = listPosition(scroller);
+          }
+        }
         previous = key;
       }
       // Both sections can change height after the pieces load. Track each
@@ -221,9 +240,37 @@ export class LibraryComponent {
 
   async loadDrafts(): Promise<void> {
     try {
-      this.drafts.set(await firstValueFrom(this.api.imports()));
+      const drafts = await firstValueFrom(this.api.imports());
+      this.drafts.set(drafts.filter(hasDraftContent));
+      // Back and closed tabs can leave empty drafts behind. Keep those out of
+      // the list, but allow recovery at the server's 20-open-draft limit.
+      this.emptyAtLimit.set(drafts.length >= 20 ? drafts.filter((d) => !hasDraftContent(d)) : []);
     } catch {
       /* Library remains usable if drafts are temporarily unavailable. */
+    }
+  }
+
+  protected async clearEmptyDrafts() {
+    const empty = this.emptyAtLimit();
+    if (!empty.length || this.clearingEmpty()) return;
+    if (
+      !window.confirm(
+        'Cancel all empty drafts, including those open on other devices? Drafts with files or saved details will stay.',
+      )
+    )
+      return;
+    this.clearingEmpty.set(true);
+    this.error.set('');
+    try {
+      for (const draft of empty) await firstValueFrom(this.api.cancelImport(draft));
+    } catch (error) {
+      // Cancel checks both revision and content under lock, so an edit in
+      // another tab wins. Refresh the list before offering another attempt.
+      this.error.set(errorMessage(error));
+    } finally {
+      this.emptyAtLimit.set([]);
+      await this.loadDrafts();
+      this.clearingEmpty.set(false);
     }
   }
 
@@ -248,7 +295,10 @@ export class LibraryComponent {
         queryParams: query ? { source: 'imslp', q: query } : { source: 'all' },
       });
     } catch (error) {
+      if (error instanceof HttpErrorResponse && error.status === 413) await this.loadDrafts();
       this.error.set(errorMessage(error));
+      const list = this.scroller()?.nativeElement;
+      if (list) list.scrollTop = 0;
     }
   }
 

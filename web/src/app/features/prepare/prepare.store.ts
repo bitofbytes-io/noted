@@ -3,6 +3,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { FinalizeResult, ImportDraft, PageEdit, PieceInput } from '../../core/models';
+import { hasDraftContent } from '../../core/import-drafts';
 import { EdgeEditor } from './prepare-edge-editor';
 import type { PrepareEdgesComponent } from './prepare-edges.component';
 import { ImslpSearch, isIMSLPWorkLink, linkIMSLPWork } from './prepare-imslp';
@@ -20,7 +21,7 @@ export interface PrepareViews {
   fileInputs?: { open(kind: PrepareFileKind): void };
 }
 
-export type PrepareFileKind = 'pdf' | 'photos' | 'camera' | 'add' | 'replace';
+export type PrepareFileKind = 'pdf' | 'photos' | 'add' | 'replace';
 
 /**
  * The state of one Prepare visit and the draft's save lifecycle. The page component
@@ -36,6 +37,7 @@ export class PrepareStore implements OnDestroy {
   readonly draft = signal<ImportDraft | null>(null);
   readonly completed = signal<FinalizeResult | null>(null);
   readonly step = signal<PrepareStep>('source');
+  private omitted = false;
   readonly error = signal('');
   readonly busy = signal(false);
   readonly finalizing = signal(false);
@@ -110,6 +112,7 @@ export class PrepareStore implements OnDestroy {
       this.dirty = false;
       this.saved.set('');
       this.error.set(initialLimitNotice(d));
+      this.omitted = !!this.error();
       if (d.finalized && d.pieceId) {
         await this.router.navigate(['/reader', d.pieceId]);
         return;
@@ -117,15 +120,19 @@ export class PrepareStore implements OnDestroy {
       const firstLoad = !this.draft();
       this.draft.set(d);
       this.edits.resetForDraft();
-      this.sourceMode.set(this.route.snapshot.queryParamMap.get('source') || 'all');
+      this.sourceMode.set(
+        d.imslpQuery || isIMSLPWorkLink(d.metadata.sourceUrl)
+          ? 'imslp'
+          : this.route.snapshot.queryParamMap.get('source') || 'all',
+      );
       if (firstLoad && this.sourceMode() === 'imslp') {
         // Reloading a draft retains the current query alongside its results.
-        this.imslp.query = this.route.snapshot.queryParamMap.get('q') ?? '';
+        this.imslp.query = d.imslpQuery ?? this.route.snapshot.queryParamMap.get('q') ?? '';
       }
       this.rangeSourceId = d.sources[0]?.id || '';
       this.imslp.link = isIMSLPWorkLink(d.metadata.sourceUrl) ? d.metadata.sourceUrl : '';
       this.preview.reconcileKeys();
-      this.setStep(d.manifest.pages.length ? 'pages' : 'source');
+      this.advanceFromSource();
     } catch (e) {
       this.error.set(errorMessage(e));
       return;
@@ -176,23 +183,21 @@ export class PrepareStore implements OnDestroy {
     return !this.discarding && (this.dirty || this.pendingSave !== undefined);
   }
 
+  get finishLater() {
+    const d = this.draft();
+    return !!d && (hasDraftContent(d) || !!this.imslp.query.trim() || !!this.imslp.link.trim());
+  }
+
+  setQuery(value: string) {
+    this.imslp.query = value;
+    this.draft.update((d) => (d ? { ...d, imslpQuery: value } : null));
+    this.mark();
+  }
+
   async detailsWithoutPDF() {
     const d = this.draft();
-    // A draft for an existing piece already has its details; this starts a new piece.
-    if (!d || d.sources.length || d.pieceId || this.busy()) return;
-    this.busy.set(true);
-    try {
-      clearTimeout(this.saveTimer);
-      await this.pendingSave;
-      await firstValueFrom(this.api.deleteImport(d.id));
-      this.dirty = false;
-      await this.router.navigate(['/'], { queryParams: { details: 'new' } });
-    } catch (e) {
-      this.error.set(errorMessage(e));
-    } finally {
-      this.busy.set(false);
-      if (this.dirty) this.resumeEdits();
-    }
+    if (!d || d.sources.length || d.pieceId) return;
+    await this.leave(undefined, true);
   }
 
   async backFromPages() {
@@ -201,14 +206,33 @@ export class PrepareStore implements OnDestroy {
     else this.setStep('source');
   }
 
-  async close() {
+  close() {
+    return this.leave();
+  }
+
+  async leave(nextDraft?: string, details = false) {
     if (this.locked) return;
-    this.preview.invalidate();
+    this.busy.set(true);
     try {
-      await this.persist();
-      await this.router.navigate(['/']);
+      const d = this.draft();
+      const cancelEmpty = d && !d.finalized && !this.finishLater;
+      if (d && !d.finalized) {
+        if (this.imslp.query.trim() && this.imslp.query !== d.imslpQuery)
+          this.setQuery(this.imslp.query);
+        this.applyIMSLP();
+        await this.persist();
+        if (cancelEmpty) await firstValueFrom(this.api.cancelImport(this.draft()!));
+      }
+      if (nextDraft) await this.router.navigate(['/prepare', nextDraft], { replaceUrl: true });
+      else if (details)
+        await this.router.navigate(['/'], { queryParams: { details: 'new' }, replaceUrl: true });
+      else if (cancelEmpty) await this.router.navigate(['/'], { replaceUrl: true });
+      else await this.router.navigate(['/']);
     } catch (e) {
       this.error.set(errorMessage(e));
+    } finally {
+      this.busy.set(false);
+      this.resumeEdits();
     }
   }
 
@@ -225,7 +249,7 @@ export class PrepareStore implements OnDestroy {
       await this.pendingSave?.catch(() => {});
       await firstValueFrom(this.api.deleteImport(d.id));
       this.dirty = false;
-      await this.router.navigate(['/']);
+      await this.router.navigate(['/'], { replaceUrl: true });
     } catch (e) {
       this.error.set(errorMessage(e));
     } finally {
@@ -249,6 +273,7 @@ export class PrepareStore implements OnDestroy {
 
   updateMetadata<K extends keyof PieceInput>(key: K, value: PieceInput[K]): void {
     if (this.finalizing() || this.draft()?.finalized) return;
+    if (key === 'sourceUrl') this.imslp.link = isIMSLPWorkLink(String(value)) ? String(value) : '';
     this.draft.update((current) =>
       current
         ? {
@@ -297,14 +322,25 @@ export class PrepareStore implements OnDestroy {
     await this.pendingSave;
   }
 
-  /** The rail and the details review draw only thumbnails near the viewport. */
+  /** The page rail draws only thumbnails near the viewport. */
   async renderThumbnails(container = this.views.thumbRail?.nativeElement) {
     await this.preview.renderer.renderThumbnails(container);
+  }
+
+  advanceFromSource(omitted = false) {
+    this.omitted ||= omitted;
+    this.setStep(nextStep(this.draft()!, this.omitted));
   }
 
   setStep(step: PrepareStep): void {
     if (step !== 'source') this.imslp.cancel();
     this.step.set(step);
+    if (step === 'details') {
+      this.preview.url.set('');
+      this.selected.set(0);
+      this.preview.compare.set(false);
+    }
+    if (step !== 'pages') return;
     void this.renderThumbnails();
     setTimeout(() => void this.renderThumbnails());
   }
@@ -328,7 +364,11 @@ export class PrepareStore implements OnDestroy {
     try {
       this.applyIMSLP();
       await this.persist();
-      if (!this.destroyed) this.setStep(this.step() === 'source' ? 'pages' : 'details');
+      if (!this.destroyed) {
+        if (this.step() === 'source') this.advanceFromSource();
+        else this.setStep('details');
+        if (this.step() === 'details') await this.preview.render();
+      }
     } catch (e) {
       this.error.set(errorMessage(e));
     } finally {
@@ -336,4 +376,16 @@ export class PrepareStore implements OnDestroy {
       this.resumeEdits();
     }
   }
+}
+
+export function nextStep(d: ImportDraft, omitted = false): PrepareStep {
+  if (!d.manifest.pages.length) return 'source';
+  if (
+    d.pieceId ||
+    omitted ||
+    initialLimitNotice(d) ||
+    d.sources.some((s) => s.mime.startsWith('image/'))
+  )
+    return 'pages';
+  return 'details';
 }

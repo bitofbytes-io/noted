@@ -26,18 +26,23 @@
     @if (error()) {
       <p class="notice" role="alert">{{ error() }}</p>
     }
+    @if (emptyAtLimit().length) {
+      <div class="notice">
+        <span>You’ve reached the limit of 20 open drafts.</span>
+        <button class="btn-quiet" [disabled]="clearingEmpty()" (click)="clearEmptyDrafts()">
+          Cancel empty drafts
+        </button>
+      </div>
+    }
     @if (store.browsing() && drafts().length) {
       <section class="unfinished" aria-labelledby="drafts-title">
         <h2 id="drafts-title">Not finished</h2>
         <div class="pieces">
           @for (d of drafts(); track d.id) {
-            @let count = d.manifest.pages.length;
             <button class="draft" (click)="resumeImport(d.id)">
               <span class="draft-copy">
                 <strong>{{ d.metadata.title || 'Untitled score' }}</strong>
-                <small>{{
-                  count ? count + (count === 1 ? ' page' : ' pages') : 'No pages yet'
-                }}</small>
+                <small>{{ draftDescription(d) }}</small>
               </span>
               <span class="finish">Finish it</span>
             </button>

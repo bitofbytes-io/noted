@@ -92,6 +92,7 @@ func newRouter(handler *Handler) http.Handler {
 				router.Get("/", handler.getImport)
 				router.Patch("/", handler.updateImport)
 				router.Delete("/", handler.deleteImport)
+				router.Delete("/empty/{emptyRevision}", handler.deleteImport)
 				router.With(m.CountUploads(metrics.UploadSource)).Post("/sources", handler.uploadImportSource)
 				router.Get("/sources/{assetID}", handler.serveImportSource)
 				router.Head("/sources/{assetID}", handler.serveImportSource)

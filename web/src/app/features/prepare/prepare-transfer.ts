@@ -2,7 +2,6 @@ import { firstValueFrom } from 'rxjs';
 import { errorMessage } from '../../core/api.service';
 import { ImportDraft, MAX_PREPARED_PAGES, MAX_REWORKED_PAGES } from '../../core/models';
 import { measureAsync } from '../../core/performance';
-import { IMSLPAddedFile, chosenIMSLPWork, imslpFileMatch } from './prepare-imslp';
 import { isProcessingStopped, preparedPhotoKey } from './prepare-processing';
 import { adjustmentLimit, reworkedPages } from './prepare-page-edits';
 import type { PrepareStore } from './prepare.store';
@@ -16,12 +15,17 @@ function pdfLimit(total: number): string {
 export function initialLimitNotice(d: ImportDraft): string {
   const [source] = d.sources;
   const pages = d.manifest.pages;
-  return d.sources.length === 1 &&
-    source.pageCount > MAX_PREPARED_PAGES &&
-    pages.length === MAX_PREPARED_PAGES &&
-    pages.every((p, i) => p.sourceId === source.id && p.page === i)
-    ? pdfLimit(source.pageCount)
-    : '';
+  if (pages.length !== MAX_PREPARED_PAGES) return '';
+  let index = 0;
+  for (const asset of d.sources) {
+    for (let page = 0; page < asset.pageCount; page++) {
+      if (index === pages.length)
+        return d.sources.length === 1 ? pdfLimit(source.pageCount) : pageLimit;
+      const selected = pages[index++];
+      if (selected.sourceId !== asset.id || selected.page !== page) return '';
+    }
+  }
+  return '';
 }
 
 const pageLimit = `A score can hold ${MAX_PREPARED_PAGES} pages, so some were not added. Use Choose source pages to pick others.`;
@@ -56,14 +60,29 @@ export class PrepareTransfer {
     await this.uploadFiles(files, replace);
   }
 
-  /** The file inputs and the IMSLP drop target share this path. */
-  async uploadFiles(files: File[], replace = false) {
+  async drop(event: DragEvent) {
+    event.preventDefault();
+    this.store.imslp.dropHot.set(false);
+    if (this.store.busy() || !this.store.draft()) return;
+    const files = Array.from(event.dataTransfer?.files ?? []);
+    const accepted = files.filter(
+      (f) =>
+        ['application/pdf', 'image/jpeg', 'image/png'].includes(f.type) ||
+        (!f.type && /[.](pdf|jpe?g|png)$/i.test(f.name)),
+    );
+    const skipped =
+      accepted.length < files.length
+        ? 'Only PDF, JPEG and PNG files can be added. Other files were skipped.'
+        : '';
+    if (!accepted.length && skipped) this.store.error.set(skipped);
+    else await this.uploadFiles(accepted, false, skipped);
+  }
+
+  async uploadFiles(files: File[], replace = false, skipped = '') {
     const store = this.store;
     if (store.busy() || !files.length) return;
-    // A PDF downloaded from IMSLP keeps the draft on Source with the chosen work
-    // in view; Continue moves on to Pages.
-    const stayOnSource = !replace && store.step() === 'source' && store.sourceMode() === 'imslp';
-    const added: IMSLPAddedFile[] = [];
+    const fromSource = store.step() === 'source';
+    const initialSources = store.draft()!.sources.length;
     store.busy.set(true);
     store.error.set('');
     this.uploading = true;
@@ -71,10 +90,10 @@ export class PrepareTransfer {
     this.syncCancellable();
     const uploadGeneration = ++this.uploadGeneration;
     const notices = new Set<string>();
+    if (skipped) notices.add(skipped);
     try {
       store.applyIMSLP();
       await store.persist();
-      const chosen = chosenIMSLPWork(store.draft());
       this.replaceID = replace ? store.page?.id : undefined;
       for (const [i, file] of files.entries()) {
         if (uploadGeneration !== this.uploadGeneration) break;
@@ -116,6 +135,12 @@ export class PrepareTransfer {
           if (!addedCount) continue;
         }
         if (this.replaceID) {
+          if (incoming.pageCount > 1) {
+            notices.add(
+              `Replace page used only page 1 of ${incoming.pageCount}. Use Choose source pages to pick others.`,
+            );
+            store.rangeSourceId = incoming.id;
+          }
           const target = next.manifest.pages.findIndex((p) => p.id === this.replaceID);
           if (target < 0) throw Error('Replacement source was not received.');
           next.manifest.pages = next.manifest.pages.filter((page) => page.sourceId !== incoming.id);
@@ -128,19 +153,17 @@ export class PrepareTransfer {
         } else {
           store.selected.set(Math.min(oldCount, next.manifest.pages.length - 1));
         }
-        if (stayOnSource)
-          added.push({ filename: file.name, match: imslpFileMatch(file.name, chosen) });
       }
-      if (!stayOnSource) store.setStep('pages');
-      store.preview.reconcileKeys();
-      if (notices.size) store.error.set([...notices].join(' '));
-      await store.preview.render();
+      if (this.skipRemainingUploads)
+        notices.add('Remaining uploads cancelled. Check the pages before continuing.');
+      await this.reviewUploads(fromSource, !!notices.size);
+      if (notices.size) store.error.update((error) => [...notices, error].join(' ').trim());
     } catch (e) {
-      store.error.set(
-        [...notices, errorMessage(e) + ' Pages already added remain in this draft.'].join(' '),
-      );
+      notices.add(errorMessage(e) + ' Pages already added remain in this draft.');
+      if (store.draft()!.sources.length > initialSources)
+        await this.reviewUploads(fromSource, true);
+      store.error.set([...notices].join(' '));
     } finally {
-      if (added.length) store.imslp.added.update((files) => [...files, ...added]);
       this.uploading = false;
       this.skipRemainingUploads = false;
       this.syncCancellable();
@@ -149,8 +172,19 @@ export class PrepareTransfer {
     }
   }
 
-  /** Builds the final PDF in the worker, saves it as a piece, and opens it in the reader. */
-  async save() {
+  private async reviewUploads(fromSource: boolean, omitted: boolean) {
+    const store = this.store;
+    if (store.destroyed) return;
+    if (fromSource) store.advanceFromSource(omitted);
+    // Refresh the rail now and after layout even if we were already on Pages.
+    // Replacement keeps the page ID but changes its source.
+    else store.setStep('pages');
+    store.preview.reconcileKeys();
+    await store.preview.render();
+  }
+
+  /** Builds the final PDF in the worker, saves it as a piece, and follows the requested save action. */
+  async save(play = true) {
     const store = this.store,
       d = store.draft();
     if (!d || d.finalized || store.busy() || store.finalizing()) return;
@@ -208,8 +242,10 @@ export class PrepareTransfer {
       store.completed.set(piece);
       if (piece.duplicateOf) {
         setTimeout(() => store.views.completionHeading?.nativeElement.focus());
-      } else {
+      } else if (play) {
         await store.router.navigate(['/reader', piece.id]);
+      } else {
+        await store.router.navigate(['/'], { info: { justSaved: piece.id } });
       }
     } catch (e) {
       store.error.set(

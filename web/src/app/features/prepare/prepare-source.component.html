@@ -1,85 +1,64 @@
 @let d = store.draft()!;
-@if (store.sourceMode() !== 'all') {
-  <button
-    class="btn-quiet accent back-to-sources"
-    [disabled]="store.locked"
-    (click)="store.chooseSource('all')"
-  >
+@if (store.sourceMode() === 'imslp') {
+  <button class="btn-quiet" (click)="store.chooseSource('all')" [disabled]="store.locked">
     Choose a different source
   </button>
+  <article class="imslp" appPrepareImslp (addPdf)="store.views.fileInputs?.open('pdf')"></article>
+} @else {
+  <div class="choices">
+    @for (choice of choices; track choice.kind) {
+      <button
+        class="choice"
+        [disabled]="store.locked"
+        (click)="
+          choice.kind === 'imslp'
+            ? store.chooseSource('imslp')
+            : store.views.fileInputs?.open(choice.kind)
+        "
+      >
+        <span class="leaf"><svg [appLibraryIcon]="choice.icon"></svg></span>
+        <span
+          ><b>{{ choice.title }}</b
+          ><small>{{ choice.note }}</small></span
+        >
+        <svg appLibraryIcon="next"></svg>
+      </button>
+    }
+  </div>
 }
-<section
-  class="source-options"
-  [class.focused]="store.sourceMode() !== 'all'"
-  aria-label="Choose a source"
->
-  <article [hidden]="store.sourceMode() !== 'all' && store.sourceMode() !== 'pdf'">
-    <h2>Upload a PDF</h2>
-    <p>
-      A scanner export or a score you have already downloaded. Good PDFs are kept exactly as they
-      are.
-    </p>
-    <div class="actions">
-      <button
-        class="btn-secondary"
-        (click)="store.views.fileInputs?.open('pdf')"
-        [disabled]="store.locked"
+@if (d.manifest.pages.length) {
+  <button class="btn-primary continue" (click)="store.continue()" [disabled]="store.locked">
+    Continue
+  </button>
+}
+@if (!d.manifest.pages.length && d.sources.length) {
+  <button class="btn-secondary continue" (click)="store.setStep('pages')" [disabled]="store.locked">
+    Choose source pages
+  </button>
+}
+@if (!d.manifest.pages.length && store.finishLater) {
+  <button class="btn-quiet danger" (click)="store.discard()" [disabled]="store.locked">
+    Discard
+  </button>
+}
+@if (others().length) {
+  <h2>Not finished yet</h2>
+  @for (other of others(); track other.id) {
+    <div class="draft">
+      <span
+        >{{ other.metadata.title || 'Untitled score'
+        }}<small>{{ draftDescription(other) }}</small></span
       >
-        Choose PDF
+      <button class="btn-secondary" [disabled]="store.locked" (click)="store.leave(other.id)">
+        Finish it
       </button>
     </div>
-  </article>
-  <article [hidden]="store.sourceMode() !== 'all' && store.sourceMode() !== 'photos'">
-    <h2>From your books</h2>
-    <p>
-      Take one photo per page, or choose photos already on your phone. Originals stay available for
-      re-editing.
-    </p>
-    <div class="actions">
-      <button
-        class="btn-secondary"
-        (click)="store.views.fileInputs?.open('camera')"
-        [disabled]="store.locked"
-      >
-        Take a photo
-      </button>
-      <button
-        class="btn-secondary"
-        (click)="store.views.fileInputs?.open('photos')"
-        [disabled]="store.locked"
-      >
-        Choose photos
-      </button>
-    </div>
-    <small>JPEG or PNG, up to 20 megapixels. Export HEIC photos as JPEG first.</small>
-  </article>
-  @if (store.sourceMode() === 'all') {
-    <article class="imslp-entry">
-      <h2>Find a score on IMSLP</h2>
-      <p>Explore classical works, then choose and download an edition on IMSLP.</p>
-      <button
-        class="btn-secondary"
-        type="button"
-        [disabled]="store.locked"
-        (click)="store.chooseSource('imslp')"
-      >
-        Find a score on IMSLP
-      </button>
-    </article>
   }
-  @if (store.sourceMode() === 'imslp') {
-    <article class="imslp" appPrepareImslp (addPdf)="store.views.fileInputs?.open('pdf')"></article>
-  }
-</section>
+}
 <div class="source-foot">
   @if (!d.sources.length && !d.pieceId) {
     <button class="btn-quiet" (click)="store.detailsWithoutPDF()" [disabled]="store.busy()">
       Add details without a PDF
     </button>
   }
-  <p class="limits">
-    Files up to {{ d.maxFileBytes / 1048576 }} MiB, drafts up to 200 MiB and
-    {{ maxPreparedPages }} prepared pages. Up to {{ maxReworkedPages }} photos and adjusted PDF
-    pages combined.
-  </p>
 </div>

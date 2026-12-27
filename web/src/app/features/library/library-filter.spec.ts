@@ -72,6 +72,34 @@ describe('Library favorites and details', () => {
     await type('study');
     expect(root.querySelector('.draft')).toBeNull();
   });
+  it('recovers hidden slots at the draft limit only with confirmation and never cancels a saved search', async () => {
+    const empty = { ...draft, id: 'empty', metadata: { ...draft.metadata, title: '' } };
+    const search = { ...empty, id: 'search', imslpQuery: 'Prelude' };
+    const full = [
+      ...Array.from({ length: 18 }, (_, i) => ({ ...draft, id: String(i) })),
+      search,
+      empty,
+    ];
+    const imports = vi
+      .fn()
+      .mockReturnValueOnce(of(full))
+      .mockReturnValue(of(full.slice(0, -1)));
+    const cancelImport = vi.fn().mockReturnValue(of(undefined));
+    const { root, render } = await libraryFixture({ rows, api: { imports, cancelImport } });
+    expect(root.querySelectorAll('.draft')).toHaveLength(19);
+    const confirm = vi
+      .spyOn(window, 'confirm')
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(true);
+    const cancel = root.querySelector<HTMLButtonElement>('.notice button')!;
+    cancel.click();
+    expect(cancelImport).not.toHaveBeenCalled();
+    cancel.click();
+    await render();
+    expect(cancelImport).toHaveBeenCalledExactlyOnceWith(empty);
+    expect(root.querySelector('.notice')).toBeNull();
+    confirm.mockRestore();
+  });
   it('offers an IMSLP draft after both matching and empty results', async () => {
     const { root, type, navigate, render } = await libraryFixture({
       rows,

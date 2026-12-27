@@ -50,9 +50,13 @@ export class ApiService {
     return this.http.patch<ImportDraft>(`/api/imports/${d.id}/`, {
       revision: d.revision,
       metadata: d.metadata,
+      imslpQuery: d.imslpQuery,
       imslpAutoFill: d.imslpAutoFill ?? {},
       manifest: d.manifest,
     });
+  }
+  cancelImport(d: ImportDraft): Observable<void> {
+    return this.http.delete<void>(`/api/imports/${d.id}/empty/${d.revision}`);
   }
   deleteImport(id: string): Observable<void> {
     return this.http.delete<void>(`/api/imports/${id}/`);

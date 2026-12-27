@@ -49,12 +49,14 @@ type ImportAsset struct {
 	StorageKey string    `json:"-"`
 }
 type ImportDraft struct {
-	ID            string        `json:"id"`
-	PieceID       *string       `json:"pieceId"`
-	Revision      int64         `json:"revision"`
-	BaseRevision  int64         `json:"-"`
-	Metadata      PieceInput    `json:"metadata"`
-	IMSLPAutoFill IMSLPAutoFill `json:"imslpAutoFill"`
+	SourceKinds   map[string]string `json:"sourceKinds,omitempty"` // List only, keyed by source ID.
+	ID            string            `json:"id"`
+	PieceID       *string           `json:"pieceId"`
+	Revision      int64             `json:"revision"`
+	BaseRevision  int64             `json:"-"`
+	Metadata      PieceInput        `json:"metadata"`
+	IMSLPQuery    string            `json:"imslpQuery,omitempty"`
+	IMSLPAutoFill IMSLPAutoFill     `json:"imslpAutoFill"`
 	// BaseMetadata is the piece metadata when an existing piece's draft started.
 	BaseMetadata    *PieceInput   `json:"-"`
 	Manifest        EditManifest  `json:"manifest"`
@@ -80,6 +82,7 @@ type CreateImport struct {
 type UpdateImport struct {
 	Revision      int64         `json:"revision"`
 	Metadata      PieceInput    `json:"metadata"`
+	IMSLPQuery    string        `json:"imslpQuery,omitempty"`
 	IMSLPAutoFill IMSLPAutoFill `json:"imslpAutoFill"`
 	Manifest      EditManifest  `json:"manifest"`
 }

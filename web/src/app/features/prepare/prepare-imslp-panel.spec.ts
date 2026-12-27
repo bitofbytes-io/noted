@@ -77,7 +77,7 @@ describe('PrepareImslpComponent chosen work and drop', () => {
     expect(text()).not.toContain('Title and composer filled from IMSLP');
   });
 
-  it('adds a dropped IMSLP PDF through the upload path and stays on Source', async () => {
+  it('adds a dropped IMSLP PDF and checks the edition on the naming screen', async () => {
     vi.spyOn(store.preview, 'render').mockResolvedValue();
     store.draft.update((d) =>
       d ? { ...d, metadata: { ...d.metadata, sourceUrl: prelude.url } } : null,
@@ -111,6 +111,7 @@ describe('PrepareImslpComponent chosen work and drop', () => {
     const drag = (types: string[], files: File[] = []) =>
       ({
         preventDefault: vi.fn(),
+        stopPropagation: vi.fn(),
         currentTarget: article,
         relatedTarget: null,
         dataTransfer: { types, files, dropEffect: 'none' },
@@ -125,7 +126,7 @@ describe('PrepareImslpComponent chosen work and drop', () => {
     expect(store.imslp.dropHot()).toBe(false);
 
     await panel().drop(drag(['Files'], [new File(['x'], 'notes.txt')]));
-    expect(store.error()).toBe('Only PDF files can be dropped here.');
+    expect(store.error()).toContain('Only PDF, JPEG and PNG');
     expect(uploadImport).not.toHaveBeenCalled();
     store.error.set('');
 
@@ -134,23 +135,11 @@ describe('PrepareImslpComponent chosen work and drop', () => {
     });
     await panel().drop(drag(['Files'], [file]));
     expect(uploadImport).toHaveBeenCalledWith(expect.anything(), file);
-    expect(store.step()).toBe('source');
+    expect(store.step()).toBe('details');
     expect(store.error()).toBe('');
     fixture.detectChanges();
     expect(text()).toContain('IMSLP01240-Example_-_Prelude.pdf');
     expect(text()).toContain("IMSLP file 01240, by the chosen work's composer.");
-    const continueButton = Array.from(
-      fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>,
-    ).find((button) => button.textContent?.trim() === 'Continue')!;
-    expect(continueButton.disabled).toBe(false);
-
-    // A mixed drop uploads the PDF and still reports the skipped file.
-    const second = new File(['%PDF-'], 'second.pdf', { type: 'application/pdf' });
-    await panel().drop(
-      drag(['Files'], [second, new File(['png'], 'cover.png', { type: 'image/png' })]),
-    );
-    expect(uploadImport).toHaveBeenLastCalledWith(expect.anything(), second);
-    expect(uploadImport).toHaveBeenCalledTimes(2);
-    expect(store.error()).toBe('Only PDF files can be dropped here.');
+    expect(text()).toContain('Check it is an edition of the chosen work.');
   });
 });
