@@ -1,7 +1,7 @@
 import { Signal, computed, signal } from '@angular/core';
 import { ReaderPointerMove, trackFinePointerMovement } from './reader.utils';
 
-export interface ReaderChromeHost {
+interface ReaderChromeHost {
   /** The chrome stays up while the score is loading or has failed. */
   held: Signal<boolean>;
   /** Whether keyboard focus sits in the top bar, controls or metronome, which keeps them up. */

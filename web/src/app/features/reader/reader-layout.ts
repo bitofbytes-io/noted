@@ -11,7 +11,7 @@ import {
   spreadActive,
 } from './reader.utils';
 
-export interface ReaderLayoutInputs {
+interface ReaderLayoutInputs {
   mode: Signal<ReaderMode>;
   currentPage: WritableSignal<number>;
   pageCount: Signal<number>;

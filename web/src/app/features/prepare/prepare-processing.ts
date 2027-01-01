@@ -116,7 +116,7 @@ export class PreparedPageCache {
   }
 }
 
-export type ProcessingStopReason = 'cancelled' | 'superseded' | 'destroyed';
+type ProcessingStopReason = 'cancelled' | 'superseded' | 'destroyed';
 
 export class ProcessingStoppedError extends Error {
   constructor(readonly reason: ProcessingStopReason) {

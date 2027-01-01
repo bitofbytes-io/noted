@@ -2,7 +2,7 @@ import { PieceSummary } from '../../core/models';
 import { fold } from '../../core/search';
 import { composerSurname, matchParts } from './library.utils';
 
-export interface Group {
+interface Group {
   key: string;
   heading: string;
   letter: string;

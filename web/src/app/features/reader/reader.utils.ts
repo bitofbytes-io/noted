@@ -7,7 +7,7 @@ export function pageDeltaForKey(key: string): number {
 /** `half` is a single-page layout that turns half a page at a time (BND-043). */
 export type SpreadPreference = 'auto' | 'single' | 'spread' | 'half';
 
-export const spreadPreferences: readonly SpreadPreference[] = ['auto', 'single', 'spread', 'half'];
+const spreadPreferences: readonly SpreadPreference[] = ['auto', 'single', 'spread', 'half'];
 
 export const spreadLabels: Record<SpreadPreference, string> = {
   auto: 'Auto',
@@ -17,7 +17,7 @@ export const spreadLabels: Record<SpreadPreference, string> = {
 };
 
 /** Auto mode shows two pages only on a landscape viewport at least this wide, in CSS pixels. */
-export const spreadMinWidth = 900;
+const spreadMinWidth = 900;
 
 /** Gap between the two pages of a spread, in CSS pixels. */
 export const spreadGap = 8;
@@ -96,7 +96,7 @@ export function saveSpreadPreference(
   }
 }
 
-export interface ReaderPointerPosition {
+interface ReaderPointerPosition {
   clientX: number;
   clientY: number;
 }
@@ -105,7 +105,7 @@ export interface ReaderPointerMove extends ReaderPointerPosition {
   pointerType: string;
 }
 
-export interface ReaderPointerTracking {
+interface ReaderPointerTracking {
   baseline: ReaderPointerMove | undefined;
   moved: boolean;
 }

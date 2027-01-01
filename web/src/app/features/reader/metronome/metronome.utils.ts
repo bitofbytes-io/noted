@@ -1,15 +1,15 @@
 export const minBpm = 40;
 export const maxBpm = 240;
-export const defaultBpm = 100;
+const defaultBpm = 100;
 export const minBeatsPerBar = 1;
 export const maxBeatsPerBar = 12;
-export const defaultBeatsPerBar = 4;
+const defaultBeatsPerBar = 4;
 
 /** A gap longer than this starts a new tap-tempo measurement. */
 export const tapResetMs = 2000;
 const maxTaps = 6;
 
-export interface MetronomeSettings {
+interface MetronomeSettings {
   bpm: number;
   beatsPerBar: number;
 }

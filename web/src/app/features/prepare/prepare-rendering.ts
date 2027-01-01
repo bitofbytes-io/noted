@@ -9,7 +9,7 @@ GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.mjs';
 export type PrepareStep = 'source' | 'pages' | 'details';
 
 /** The Prepare state the renderer reads; it never changes the draft. */
-export interface PageRendererView {
+interface PageRendererView {
   readonly draft: Signal<ImportDraft | null>;
   readonly step: Signal<PrepareStep>;
   readonly selected: Signal<number>;

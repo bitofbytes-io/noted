@@ -1,7 +1,7 @@
 import { ReaderMode } from '../../core/models';
 import { clamp, halfTurnFromPosition, lastHalfTurnPosition, spreadStartPage } from './reader.utils';
 
-export interface PageLayout {
+interface PageLayout {
   mode: ReaderMode;
   /** Whether page mode pairs pages into a spread. */
   spreading: boolean;
