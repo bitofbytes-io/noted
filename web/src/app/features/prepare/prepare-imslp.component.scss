@@ -181,17 +181,13 @@
   color: var(--ink-muted);
 }
 
-.chosen-link,
-.imslp-drop .drop-filename {
-  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
-  font-size: 12.5px;
-  word-break: break-all;
-}
-
 .chosen-link {
   display: block;
   margin-top: 4px;
   color: var(--ink-faint);
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 12.5px;
+  word-break: break-all;
 }
 
 .chosen-work .provenance {
@@ -259,10 +255,6 @@
 .imslp-drop .drop-match {
   color: var(--green);
   font-weight: 500;
-}
-
-.imslp-drop .drop-filename {
-  color: var(--ink);
 }
 
 .drop-mark {
