@@ -34,6 +34,20 @@ func (reader *hardLimitReader) Read(buffer []byte) (int, error) {
 	return count, err
 }
 
+// parseUploadForm returns cleanup to defer even on error. A malformed query
+// can cause ParseMultipartForm to return an error after saving files to disk.
+func (h *Handler) parseUploadForm(w http.ResponseWriter, r *http.Request) (func(), error) {
+	r.Body = http.MaxBytesReader(w, r.Body, h.maxUploadBytes+(1<<20))
+	err := r.ParseMultipartForm(1 << 20) // #nosec G120 -- MaxBytesReader caps the body before parsing.
+	return func() {
+		if r.MultipartForm != nil {
+			if err := r.MultipartForm.RemoveAll(); err != nil {
+				slog.Warn("removing multipart temporary files failed")
+			}
+		}
+	}, err
+}
+
 func decodeJSON(request *http.Request, destination any) error {
 	decoder := json.NewDecoder(io.LimitReader(request.Body, 1<<20))
 	decoder.DisallowUnknownFields()

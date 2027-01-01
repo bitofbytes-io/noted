@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"log/slog"
 	"mime"
 	"net/http"
 	"strconv"
@@ -127,17 +126,11 @@ func (h *Handler) importUpload(w http.ResponseWriter, r *http.Request, final boo
 	if !ok {
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, h.maxUploadBytes+(1<<20))
-	if err := r.ParseMultipartForm(1 << 20); err != nil { // #nosec G120 -- MaxBytesReader above caps the entire body before parsing; memory is capped at 1 MiB.
+	cleanup, err := h.parseUploadForm(w, r)
+	defer cleanup()
+	if err != nil {
 		writeError(w, 413, "file must fit the upload limit")
 		return
-	}
-	if r.MultipartForm != nil {
-		defer func() {
-			if err := r.MultipartForm.RemoveAll(); err != nil {
-				slog.Warn("removing multipart temporary files failed")
-			}
-		}()
 	}
 	revision, err := strconv.ParseInt(r.FormValue("revision"), 10, 64)
 	if err != nil || revision < 0 {

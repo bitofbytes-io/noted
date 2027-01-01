@@ -163,8 +163,9 @@ func (h *Handler) shortcutImport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusTooManyRequests, shortcutTooFast)
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, h.maxUploadBytes+(1<<20))
-	if err := r.ParseMultipartForm(1 << 20); err != nil { // #nosec G120 -- MaxBytesReader above caps the entire body before parsing; memory is capped at 1 MiB.
+	cleanup, err := h.parseUploadForm(w, r)
+	defer cleanup()
+	if err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
 			writeError(w, http.StatusRequestEntityTooLarge, shortcutTooLarge)
@@ -172,13 +173,6 @@ func (h *Handler) shortcutImport(w http.ResponseWriter, r *http.Request) {
 		}
 		writeError(w, http.StatusBadRequest, shortcutNoFile)
 		return
-	}
-	if r.MultipartForm != nil {
-		defer func() {
-			if err := r.MultipartForm.RemoveAll(); err != nil {
-				slog.Warn("removing multipart temporary files failed")
-			}
-		}()
 	}
 	file, header, err := r.FormFile("file")
 	if err != nil {
