@@ -1,6 +1,6 @@
 import { Component, OnDestroy, input, model, ChangeDetectionStrategy } from '@angular/core';
 
-export type EdgeMode = 'crop' | 'corners';
+type EdgeMode = 'crop' | 'corners';
 
 /**
  * Moves one corner of the pending page edges to (x, y), in fractions of the page.

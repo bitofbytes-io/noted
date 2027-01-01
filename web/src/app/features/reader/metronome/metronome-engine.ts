@@ -16,14 +16,14 @@ export interface MetronomeAudioContext {
   removeEventListener(type: 'statechange', listener: () => void): void;
 }
 
-export interface MetronomeOscillator {
+interface MetronomeOscillator {
   frequency: { value: number };
   connect(destination: unknown): unknown;
   start(when: number): void;
   stop(when: number): void;
 }
 
-export interface MetronomeGain {
+interface MetronomeGain {
   gain: {
     setValueAtTime(value: number, when: number): unknown;
     exponentialRampToValueAtTime(value: number, when: number): unknown;
@@ -38,7 +38,7 @@ export interface MetronomeTimers {
 
 /** Wakes often enough to keep a short window of clicks queued ahead of the audio clock. */
 export const schedulerIntervalMs = 25;
-export const scheduleAheadSeconds = 0.12;
+const scheduleAheadSeconds = 0.12;
 const startDelaySeconds = 0.06;
 const clickSeconds = 0.05;
 /** A beat later than this when the scheduler reaches it is skipped rather than played late. */
@@ -46,7 +46,7 @@ const maxLateSeconds = 0.05;
 const accentHz = 1320;
 const beatHz = 880;
 
-export function createBrowserAudioContext(): MetronomeAudioContext {
+function createBrowserAudioContext(): MetronomeAudioContext {
   const AudioContextClass: typeof AudioContext | undefined =
     globalThis.AudioContext ??
     (globalThis as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;

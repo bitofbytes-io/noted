@@ -1,4 +1,4 @@
-export interface AutoScrollHost {
+interface AutoScrollHost {
   /** Whether the stage should be scrolling now. */
   running(): boolean;
   stage(): HTMLElement;

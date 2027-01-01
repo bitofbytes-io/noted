@@ -3,12 +3,12 @@
 // both the worker and the unit tests.
 import type { PageEdit } from '../../core/models';
 
-export type Point = [number, number];
+type Point = [number, number];
 
 /** A page edge rectangle as [left, top, right, bottom] fractions of the page. */
 export type Edges = number[];
 
-export interface PageLayout {
+interface PageLayout {
   scale: number;
   angle: number;
   baseWidth: number;

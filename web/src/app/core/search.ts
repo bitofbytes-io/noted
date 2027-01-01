@@ -45,7 +45,7 @@ function foldLetters(text: string): string {
  * character came from, so a match in the fold can be marked in the text as
  * written: "Dvořák" folds to "dvorak", and its "r" came from the "ř".
  */
-export interface FoldedText {
+interface FoldedText {
   folded: string;
   /** For each folded character, the start and end of its character in the text. */
   starts: number[];
@@ -267,7 +267,7 @@ export function exactTermRank(index: string, terms: string[]): number {
 }
 
 /** A catalogue number or key as written, and the search term it produces. */
-export interface SearchSpan {
+interface SearchSpan {
   term: string;
   /** Start and end in the original text, including the punctuation between the parts. */
   start: number;

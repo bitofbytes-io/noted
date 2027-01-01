@@ -47,7 +47,7 @@ export function filterAndSort(pieces: readonly PieceSummary[], view: LibraryView
     .map(({ piece }) => piece);
 }
 
-export type LibraryParams = { q?: string; show?: 'favorites' };
+type LibraryParams = { q?: string; show?: 'favorites' };
 
 export function viewFromParams(params: { get(name: string): string | null }): LibraryView {
   return {
@@ -157,7 +157,7 @@ function titleOrder(a: PieceSummary, b: PieceSummary): number {
  * J. S. Bach stay apart; pieces without a composer go last. It is the API's
  * sortByComposer (internal/app/composer_sort.go).
  */
-export function composerOrder(a: string, b: string): number {
+function composerOrder(a: string, b: string): number {
   const aSurname = composerSurname(a);
   const bSurname = composerSurname(b);
   if (!aSurname !== !bSurname) return aSurname ? -1 : 1;

@@ -13,7 +13,7 @@ import { PrepareStep } from './prepare-rendering';
 import { initialLimitNotice, PrepareTransfer } from './prepare-transfer';
 
 /** The DOM the store scrolls, focuses or reads; each child registers its element here. */
-export interface PrepareViews {
+interface PrepareViews {
   surface?: ElementRef<HTMLElement>;
   thumbRail?: ElementRef<HTMLElement>;
   completionHeading?: ElementRef<HTMLElement>;

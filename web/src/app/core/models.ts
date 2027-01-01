@@ -1,4 +1,4 @@
-export interface User {
+interface User {
   id: string;
   email: string;
   displayName: string;
@@ -25,7 +25,7 @@ export interface ShortcutTokenCreated {
   createdAt: string;
 }
 
-export interface PiecePdf {
+interface PiecePdf {
   originalFilename: string;
   sizeBytes: number;
   checksumSha256: string;
@@ -35,7 +35,7 @@ export interface PiecePdf {
 }
 
 /** Where a piece sits in the pianist's work. Favorites are separate. */
-export type PieceStatus = 'learning' | 'playing' | 'shelved';
+type PieceStatus = 'learning' | 'playing' | 'shelved';
 
 export type LibraryFilter = 'all' | 'favorites';
 
@@ -184,7 +184,7 @@ export interface IMSLPSearch {
   results: IMSLPWork[];
 }
 
-export interface ComposerPiece {
+interface ComposerPiece {
   id: string;
   title: string;
   composer: string;

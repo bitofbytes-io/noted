@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ApiService } from '../../core/api.service';
 import { ReaderState } from '../../core/models';
 
-export interface ReaderStateSaverHost {
+interface ReaderStateSaverHost {
   /** The state to save now, or nothing while no score is loaded to save it for. */
   capture(): ReaderState | undefined;
   onSaved?(state: ReaderState): void;

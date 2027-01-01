@@ -3,7 +3,7 @@ import { ReaderMode } from '../../core/models';
 import { PdfDocument } from './pdf-document.service';
 import { halfTurnShift, spreadGap } from './reader.utils';
 
-export interface ReaderRenderHost {
+interface ReaderRenderHost {
   stage(): HTMLElement;
   canvases(): QueryList<ElementRef<HTMLCanvasElement>> | undefined;
   scrollPages(): QueryList<ElementRef<HTMLElement>>;
